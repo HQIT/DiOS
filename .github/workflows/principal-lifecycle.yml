@@ -1,0 +1,26 @@
+name: Principal lifecycle contracts
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'sdk/python/**'
+      - '.github/workflows/principal-lifecycle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  principal-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt ./sdk/python
+      - name: Principal authorization, receipts and E2AG revocation
+        env:
+          PYTHONPATH: backend:backend/tests
+        run: python -m unittest -v test_principal_lifecycle_api test_principal_updates test_application_contracts
+      - name: Installed SDK HTTP contract
+        run: python -m unittest discover -s sdk/python/tests -p test_sdk.py -v

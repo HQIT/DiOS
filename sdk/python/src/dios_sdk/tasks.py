@@ -172,6 +172,18 @@ class TaskClient:
         except (ValueError, UnicodeError):
             raise WorkloadError('TASK_RESPONSE_INVALID') from None
 
+    def principal_policy(self, principal_id):
+        return self._request('/principals/'+quote(principal_id,safe=''))
+
+    def set_principal_enabled(self, principal_id, enabled, *, expected_revision, expected_scope, expected_issuer, idempotency_key):
+        if type(enabled) is not bool or type(expected_revision) is not int or expected_revision<1:
+            raise ValueError('Expected boolean enabled and positive revision')
+        contract=self.runtime_contract()
+        if contract.get('interfaces',{}).get('principal-lifecycle')!='1.0':raise ContractMismatch()
+        return self._request('/principals/'+quote(principal_id,safe='')+'/enabled',method='PUT',body=dict(
+            enabled=enabled,expected_revision=expected_revision,expected_scope=expected_scope,
+            expected_issuer=expected_issuer,idempotency_key=idempotency_key))
+
     def identity(self): return self._request('/identity')
     def issue_delegation(self, parent_ref, profile_id, actor, permissions, expires_at, *, idempotency_key, parent_run_id=None):
         if not isinstance(idempotency_key,str) or not idempotency_key:
