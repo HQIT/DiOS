@@ -50,6 +50,7 @@ jobs:
           PYTHONPATH: backend:backend/tests
           DIOS_TEST_POSTGRES_URL: postgresql+asyncpg://postgres:qualification-only@localhost:${{ job.services.postgres.ports[5432] }}/dios
         run: |
+          python -m unittest -v test_reference_checkout_boundary
           python -m unittest -v test_runtime_database_cancellation
           python scripts/qualify_identity_access.py --local --output workspace/identity-access-ci
       - name: Reject late delegation replies after execution expires
