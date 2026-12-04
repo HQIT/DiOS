@@ -8,6 +8,8 @@ DiOS 为数字员工提供受控运行底座，上层管理组织与工作，开
 
 2026-11-24 能力边界修订见 [ADR 0011](../adr/0011-capability-only-platform-boundary.md)：DiOS 仅包含通用能力；组织、员工、工作流程归独立上层产品。v0.3 的评审记录保留，新边界适用于后续交付。
 
+上层平台正式命名为 **No.N1｜企业的第 N+1 个部门**。产品分层为 Infrastructure → DiOS → No.N1 → 客户应用；No.N1 保持客户无关，组织、员工与工作协作在该层组织。当前工作台为合成数据原型，独立管理包见 [No.N1 数字员工与工作项](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md)。
+
 ## 阅读路径
 
 | 读者要解决的问题 | 文档 |

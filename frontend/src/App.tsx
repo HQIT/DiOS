@@ -4,14 +4,12 @@ import { AuthSessionContext } from "./lib/authSession";
 import AccessGate from "./components/AccessGate";
 import ConsolePage from "./apps/console/ConsolePage";
 import ChatPage from "./apps/chat/ChatPage";
-import WorkbenchPage from "./apps/workbench/WorkbenchPage";
 
 import PreferencesControls from "./components/PreferencesControls";
 import { usePreferences } from "./lib/preferences";
 
-type AppId = "console" | "chat" | "workbench";
+type AppId = "console" | "chat";
 const APPS: { id: AppId; label: string }[] = [
-  { id: "workbench", label: "工作台原型" },
   { id: "console", label: "Console" },
   { id: "chat", label: "Chat" },
 ];
@@ -38,9 +36,9 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // This route contains synthetic, in-memory fixtures only. Console and Chat
-  // retain AccessGate; the prototype must never import protected API clients.
-  if (currentApp === "workbench") return <WorkbenchPage sub={sub} />;
+  useEffect(() => {
+    document.title = "DiOS";
+  }, [currentApp]);
 
   return (
     <AccessGate>

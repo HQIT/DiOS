@@ -1,20 +1,7 @@
-# DiOS Frontend
+# DiOS Console
 
-DiOS 管理工具的 Web UI，基于 React + TypeScript + Vite。
+DiOS 的能力运维前端，提供执行、授权、资源和运行观测。
 
-## 开发
+使用 `.nvmrc` 指定的 Node 版本运行 `npm ci`、`npm run dev`、`npm run build`；部署前缀为 `/dios/`，开发 API 通过 `VITE_API_URL` 配置。
 
-```bash
-npm install
-npm run dev
-```
-
-开发模式下 `/api` 请求会自动代理到 `http://localhost:8000`（后端）。
-
-## 构建
-
-```bash
-npm run build
-```
-
-产物位于 `dist/`，可通过 nginx 或 Docker 部署。
+组织与数字员工管理已迁入独立 [No.N1 仓库](https://github.com/HQIT/No.N1)。

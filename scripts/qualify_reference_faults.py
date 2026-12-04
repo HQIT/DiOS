@@ -14,8 +14,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NON1 = Path(os.environ["NON1_SOURCE"]).resolve()
 MANIFEST = ROOT / "docs/design/fixtures/reference-faults.json"
-sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend/tests"), str(ROOT / "applications/workforce-registry/tests")]
+sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend/tests"), str(NON1 / "applications/workforce-registry/tests")]
 
 
 def digest(path):
@@ -196,16 +197,16 @@ def main():
         )
     # Native CLI Worker subprocesses must import the same checkout as the runner.
     os.environ["PYTHONPATH"] = os.pathsep.join(
-        [str(ROOT / "backend"), str(ROOT / "backend/tests"), str(ROOT / "applications/workforce-registry/tests")]
+        [str(ROOT / "backend"), str(ROOT / "backend/tests"), str(NON1 / "applications/workforce-registry/tests")]
     )
     args.output.mkdir(mode=0o700, parents=True, exist_ok=False)
     paths = set((ROOT / "backend").rglob("*.py"))
     paths = {p for p in paths if ".venv" not in p.parts}
     paths.update((ROOT / "scripts").glob("*.py"))
-    paths.update((ROOT / "applications/workforce-registry").rglob("*.py"))
+    paths.update((NON1 / "applications/workforce-registry").rglob("*.py"))
     paths.update((ROOT / "examples/runtime").rglob("*"))
     paths.update([MANIFEST, ROOT / manifest["input"], ROOT / manifest["requirements"]])
-    hashes = {str(p.relative_to(ROOT)): digest(p) for p in sorted(paths) if p.is_file()}
+    hashes = {(str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else "No.N1/" + str(p.relative_to(NON1))): digest(p) for p in sorted(paths) if p.is_file() and "build" not in p.parts}
     review = next(
         x
         for x in json.loads((ROOT / manifest["input"]).read_text())["scenarios"]
@@ -214,7 +215,7 @@ def main():
     materialized = materialize_review(args.output / "source", review)
     started = datetime.now(UTC).isoformat()
     result = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(suite)
-    stable = all(digest(ROOT / p) == sha for p, sha in hashes.items())
+    stable = all(digest((NON1 / p.removeprefix("No.N1/")) if p.startswith("No.N1/") else (ROOT / p)) == sha for p, sha in hashes.items())
     cases = [
         dict(c, status=scenario_status(c, result.outcomes)) for c in manifest["cases"]
     ]
