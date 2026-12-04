@@ -15,6 +15,7 @@ class ClientTests(unittest.TestCase):
             def log_message(self,*args):pass
             def do_GET(self):self.respond()
             def do_POST(self):self.respond()
+            def do_PUT(self):self.respond()
             def respond(self):
                 raw=self.rfile.read(int(self.headers.get('Content-Length','0')))
                 owner.requests.append((self.command,self.path,json.loads(raw) if raw else None,self.headers.get('Authorization')))
@@ -77,6 +78,21 @@ class ClientTests(unittest.TestCase):
             with self.assertRaises(TransportError) as caught:self.client.submit('p','i','g',idempotency_key='same')
         self.assertTrue(caught.exception.ambiguous);self.assertEqual(caught.exception.idempotency_key,'same')
         self.assertNotIn('private-token',str(caught.exception))
+    def test_principal_lifecycle_contract_and_ambiguous_retry(self):
+        from dios_sdk import ContractMismatch
+        args=dict(expected_revision=3,expected_scope='one',expected_issuer='issuer',idempotency_key='stop-one')
+        self.body={'interfaces':{}}
+        with self.assertRaises(ContractMismatch):self.client.set_principal_enabled('worker',False,**args)
+        self.assertTrue(all(x[0]=='GET' for x in self.requests))
+        self.body={'interfaces':{'principal-lifecycle':'1.0'}}
+        self.client.set_principal_enabled('worker',False,**args)
+        self.assertEqual(self.requests[-1][:3],('PUT','/api/os/runtime/principals/worker/enabled',dict(args,enabled=False)))
+        self.client.principal_policy('worker')
+        self.assertEqual(self.requests[-1][1],'/api/os/runtime/principals/worker')
+        with patch.object(self.client,'runtime_contract',return_value=self.body),patch.object(self.client._opener,'open',side_effect=TimeoutError()):
+            with self.assertRaises(TransportError) as caught:self.client.set_principal_enabled('worker',False,**args)
+        self.assertTrue(caught.exception.ambiguous);self.assertEqual(caught.exception.idempotency_key,'stop-one')
+
     def test_identity_uses_authenticated_runtime_endpoint(self):
         self.body={'mode':'principal','principal':{'id':'one'}}
         self.assertEqual(self.client.identity()['principal']['id'],'one')
