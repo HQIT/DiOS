@@ -10,7 +10,7 @@ No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员
 
 ```bash
 pip wheel --no-deps sdk/python applications/workforce-registry -w workspace/workforce-dist
-pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.0-py3-none-any.whl
+pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.1-py3-none-any.whl
 dios-workforce --help
 dios-workitem --help
 ```
@@ -239,7 +239,7 @@ python scripts/qualify_workforce_registry.py --output workspace/workforce-joint 
 
 ## No.N1 组织与员工管理 Web 入口
 
-0.7.0 提供真实部门树、真人成员、员工建档、试运行、启用、工作与停用历史。组织与员工数据存入独立上层 SQLite；真实任务、会话、成果和撤权由 DiOS 提供。[设计与标准依据](../../docs/design/non1-management-36-37.md)
+0.7.1 提供真实部门树、真人成员、员工建档、试运行、启用、工作与停用历史。组织与员工数据存入独立上层 SQLite；真实任务、会话、成果和撤权由 DiOS 提供。[设计与标准依据](../../docs/design/non1-management-36-37.md)
 
 安装 Web 可选依赖后启动独立服务：
 
@@ -262,7 +262,7 @@ non1-server --config /srv/non1/non1.json --port 13593
 }
 ```
 
-操作者角色为 admin 或 reader，均以当前单组织为数据范围；reader 无写入权。配置中的 accounts、templates、admin 填写完整后方可执行员工闭环。部署代理将 `/dios/api/non1` 转发至独立 No.N1 服务的 `/api/non1`；管理服务只绑定回环地址。前端入口为 `/dios/#workforce/organization` 和 `/dios/#workforce/employees`。远程部署由同源 HTTPS 代理提供入口。
+操作者角色为 admin 或 reader，均以当前单组织为数据范围；reader 无写入权。配置中的 accounts、templates、admin 填写完整后方可执行员工闭环。部署代理将 `/api/v1` 原样转发至独立 No.N1 服务；管理服务只绑定回环地址。前端入口为 `/organization` 和 `/employees`。远程部署由同源 HTTPS 代理提供入口。
 
 首轮本地运行可使用隔离验证环境：
 
@@ -276,3 +276,6 @@ PYTHONPATH=backend:sdk/python/src:applications/workforce-registry/src \
 镜像须已在本机，脚本不拉取或构建镜像。No.N1 API 使用 13593、隔离 DiOS API 使用 13594；一个真实 Docker Worker 处理登记的合成输入，无外部模型调用。管理员凭据文件位置由脚本输出，内容不输出。首次生成 6 个专属验证身份，有效期 7 天；再次运行沿用原配置和历史，不自动重置或延期凭据。现有业务实例不参与此验证。
 
 在页面依次创建部门、添加真人负责人、指定部门负责人、从模板创建员工，完成试运行后启用，再提交一项工作。停用将撤销执行身份，历史仍可查看，已保存观测显示时间。部门停用前应迁移成员并停用所关联的有效员工；成员停用前应交接其负责人引用。
+
+
+No.N1 前端可独立构建部署，规范页面为 `/`、`/work`、`/employees`、`/organization`，规范 API 为 `/api/v1`。原 `/api/non1` 保留兼容。总览与工作列表读取注册表中的真实执行记录，显示观测时间，不增加模型调用。[地址契约](../../docs/design/non1-uri-contract.md) · [前端部署](../../frontend/README.md#non1-独立入口)。

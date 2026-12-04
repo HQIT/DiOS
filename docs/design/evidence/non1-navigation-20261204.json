@@ -1,0 +1,34 @@
+{
+  "result": "PASS",
+  "backend_management_tests": 6,
+  "route_tests": 3,
+  "builds": [
+    "No.N1 standalone",
+    "DiOS existing"
+  ],
+  "eslint": "PASS",
+  "browser": [
+    "old /dios/#workbench/employee/employees resolves to /employees",
+    "authenticated shared navigation retains session",
+    "overview reads one persisted employee and two actual Run records",
+    "work list opens linked employee execution and saved artifacts",
+    "organization reads real department/member",
+    "back and forward update route and selected navigation",
+    "five unconnected entries show explicit stub only",
+    "390px horizontal navigation and single-column content"
+  ],
+  "runtime": "local DiOS and No.N1 servers; retained synthetic validation records; no new model call",
+  "api": "canonical /api/v1 and compatible /api/non1 use same authorization and handlers",
+  "not_checked": [
+    "production Nginx deployment",
+    "enterprise SSO/fine-grained department roles"
+  ],
+  "source_hashes": {
+    "frontend/src/Non1App.tsx": "b3dcf83cce2ca6bf56541c00fedf7203f12485433a1352367d5c1da1dcbc4fae",
+    "frontend/src/apps/workforce/routes.ts": "a92920029332dbcbd3c657a59d2064eb3fcae1163fa9deb603e4d6928efc7fd8",
+    "frontend/src/apps/workforce/WorkforcePage.tsx": "838d4406b5c85f8bbcece5b36d5bc3fcfc092c836cc878381b7ef301a7dc12af",
+    "frontend/vite.config.ts": "2f225b1bba13a6e11cca8e3d0d74049b5d1b1383e72efe984d38280ee1554dbd",
+    "applications/workforce-registry/src/dios_workforce/service.py": "102db8d6269942cc732f5e7fbc158c215431ea0fa279a48d8a0cdb4d1c2e5042",
+    "applications/workforce-registry/src/dios_workforce/organization.py": "df44c8e063f495015feffc341dfe078c19487fcd6b5e2c48d3056742c62ac5aa"
+  }
+}

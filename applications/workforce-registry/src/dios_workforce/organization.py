@@ -1,4 +1,5 @@
 """No.N1 organization references; no organization semantics enter DiOS."""
+import json
 from uuid import uuid4
 from .registry import check, encoded
 
@@ -97,4 +98,15 @@ class Organization:
         for a in self.rows('assignments'):
             e=self.r.get(a['employee'])
             result.append(dict(e, assignment=a, definition=self.r.revision(e['id'],e['draft'])))
+        return result
+
+    def work(self):
+        rows=self.db.execute('SELECT * FROM non1_requests ORDER BY rowid DESC LIMIT 100').fetchall()
+        result=[]
+        for row in rows:
+            observation=json.loads(row['observation']) if row['observation'] else {}
+            request=json.loads(row['request'])
+            result.append(dict(key=row['key'],employee=row['employee'],revision=row['revision'],
+                kind=row['kind'],run_id=row['run_id'],goal=request.get('goal',''),
+                state=observation.get('state','unconfirmed'),observed_at=row['observed_at']))
         return result

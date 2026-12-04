@@ -63,7 +63,7 @@ def main():
              'scripts/qualify_workforce_registry.py']
     report={'result':'PASS' if result.wasSuccessful() and not result.skipped else 'FAIL',
         'tests_run':result.testsRun,'skipped':len(result.skipped),'duration_seconds':round(time.time()-start,3),
-        'application':'dios-workforce-registry==0.7.0','sdk':'dios-sdk==0.1.22','cases':cases,
+        'application':'dios-workforce-registry==0.7.1','sdk':'dios-sdk==0.1.22','cases':cases,
         'installed_module_sha256':hashlib.sha256(Path(installed.__file__).read_bytes()).hexdigest(),
         'source_hashes':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in sources},
         'conditions':{'identity':'synthetic dedicated principals; independent application SQLite',

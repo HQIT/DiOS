@@ -127,6 +127,26 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(run['run_id'])
         self.assertEqual((await self.request('/employees/'+e['id']+'/publish',dict(expected_version=1)))['state'],'active')
 
+    async def test_versioned_state_projects_real_records_and_retains_authorization(self):
+        self.assertEqual((await self.web.get('/api/v1/state')).status_code,401)
+        empty=(await self.web.get('/api/v1/state',headers=self.auth)).json()
+        self.assertEqual(empty['work'],[]);self.assertEqual(empty['work_total'],0)
+        e,_,_,_=await self.employee();trial=await self.trial(e)
+        snapshot=(await self.web.get('/api/v1/state',headers=self.auth)).json()
+        self.assertEqual(snapshot['work_total'],1)
+        self.assertEqual(snapshot['work'][0]['run_id'],trial['run_id'])
+        self.assertEqual(snapshot['work'][0]['state'],'unconfirmed')
+        self.assertIsNone(snapshot['work'][0]['observed_at'])
+        await self.finish();await self.request('/employees/'+e['id']+'/runs/'+trial['run_id'])
+        reader={'Authorization':'Bearer '+self.reader.read_text()}
+        snapshot=(await self.web.get('/api/v1/state',headers=reader)).json()
+        self.assertEqual(snapshot['role'],'reader')
+        self.assertEqual(snapshot['work'][0]['state'],'succeeded')
+        self.assertGreater(snapshot['work'][0]['observed_at'],0)
+        denied=await self.web.post('/api/v1/departments',json={'name':'Denied'},headers=reader)
+        self.assertEqual(denied.status_code,403)
+        self.assertEqual(snapshot['work'],(await self.request('/state'))['work'])
+
     async def check_actual_container_process_session_and_artifact(self):
         profile=copy.deepcopy(self.profile)
         code="import json,time,uuid; s=str(uuid.uuid4()); print(json.dumps(dict(type='session',session_id=s)),flush=True); time.sleep(.5); print(json.dumps(dict(type='result',session_id=s,result=dict(summary='Native No.N1 result',evidence=['fixture:input']))),flush=True)"

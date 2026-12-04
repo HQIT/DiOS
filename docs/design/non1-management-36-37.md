@@ -39,7 +39,7 @@ flowchart LR
 
 | No.N1 接口 | 行为 |
 | --- | --- |
-| GET /api/non1/state | 当前组织、部门、成员、员工、模板与未分配执行身份 |
+| GET /api/v1/state | 当前组织、部门、成员、员工、模板与未分配执行身份 |
 | POST /departments、PUT /departments/{id} | 新增/更新部门；更新携带 expected_version |
 | POST /members、PUT /members/{id} | 新增/更新真人成员 |
 | POST /employees | 以 key、模板、部门、负责人和独立执行身份建档 |
@@ -47,9 +47,9 @@ flowchart LR
 | POST /employees/{id}/trial、/publish、/submit、/disable | 试运行、启用、工作提交、停用 |
 | GET /employees/{id}/runs/{run_id} | 验证员工与 Run 关联后查询与校验成果 |
 
-表中简写路径均以 /api/non1 为前缀。所有请求须鉴权；写入须管理员角色、JSON 内容及允许的浏览器来源。请求体限制 64 KiB，响应 no-store。操作记录操作者和资源；账号凭据不进入浏览器或日志。当前服务单进程串行管理写入，持有注册表独占锁；与 CLI 同时写入时明确返回不可用，调用方稍后重试。
+表中简写路径均以 /api/v1 为前缀。所有请求须鉴权；写入须管理员角色、JSON 内容及允许的浏览器来源。请求体限制 64 KiB，响应 no-store。操作记录操作者和资源；账号凭据不进入浏览器或日志。当前服务单进程串行管理写入，持有注册表独占锁；与 CLI 同时写入时明确返回不可用，调用方稍后重试。
 
-管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK 和管理 CLI。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端工程共用组件，`#workforce/organization`、`#workforce/employees` 为真实管理入口，`#workbench/...` 为合成场景演示。
+管理服务位于独立 `dios-workforce-registry[web]` 包，仅依赖公开 SDK 和管理 CLI。新增业务表使用 `non1_` 前缀，复用上层平台状态目录，保留已有员工、WorkItem 与 Runtime 数据。前端共用基础组件，No.N1 单独构建部署，`/organization`、`/employees` 为真实管理入口；总览与工作页读取真实执行记录。旧 fragment 地址兼容映射见 [地址契约](non1-uri-contract.md)。
 
 ## 本期边界与验收
 

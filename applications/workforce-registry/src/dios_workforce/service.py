@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import json
 import time
-from fastapi import FastAPI, Request, HTTPException, Depends
+from fastapi import APIRouter, FastAPI, Request, HTTPException, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from dios_sdk import WorkloadError
@@ -45,6 +45,7 @@ class Run(Strict):
 
 def create_app(config, *, client_factory=Client, admin_factory=Admin):
     app=FastAPI(title='No.N1', docs_url=None, redoc_url=None, openapi_url=None)
+    router=APIRouter()
     lock=asyncio.Lock()
     operators=config['operators']
     check(operators and all(x['role'] in ('admin','reader') for x in operators),'INVALID_OPERATORS')
@@ -99,7 +100,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
         check(account in config['accounts'],'ACCOUNT_NOT_AVAILABLE')
         return client_factory(config['accounts'][account])
 
-    @app.get('/api/non1/state')
+    @router.get('/state')
     async def snapshot(who=Depends(actor)):
         async with state() as (r,o):
             used={x['account'] for x in o.rows('assignments')}
@@ -107,22 +108,23 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 role=next(x['role'] for x in operators if x['id']==who),
                 departments=o.rows('departments'),members=o.rows('members'),employees=o.employees(),
                 templates=[dict(id=k,name=v['name'],role=v['role']) for k,v in config['templates'].items()],
-                accounts=[k for k in config['accounts'] if k not in used])
+                accounts=[k for k in config['accounts'] if k not in used],
+                work=o.work(),work_total=o.db.execute('SELECT count(*) FROM non1_requests').fetchone()[0])
 
-    @app.post('/api/non1/departments')
+    @router.post('/departments')
     async def department(value:Department,who=Depends(actor)):
         async with state() as (_,o):return o.save_department(value.model_dump(),who)
-    @app.put('/api/non1/departments/{id}')
+    @router.put('/departments/{id}')
     async def department_update(id:str,value:Department,who=Depends(actor)):
         async with state() as (_,o):return o.save_department(value.model_dump(),who,id)
-    @app.post('/api/non1/members')
+    @router.post('/members')
     async def member(value:Member,who=Depends(actor)):
         async with state() as (_,o):return o.save_member(value.model_dump(),who)
-    @app.put('/api/non1/members/{id}')
+    @router.put('/members/{id}')
     async def member_update(id:str,value:Member,who=Depends(actor)):
         async with state() as (_,o):return o.save_member(value.model_dump(),who,id)
 
-    @app.post('/api/non1/employees')
+    @router.post('/employees')
     async def employee(value:Employee,who=Depends(actor)):
         async with state() as (r,o):
             o.active('departments',value.department_id);o.active('members',value.owner_id)
@@ -149,19 +151,19 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 o.audit(who,'employee.created',id,value.model_dump())
             return dict(r.get(id),assignment=o.assignment(id))
 
-    @app.get('/api/non1/employees/{id}')
+    @router.get('/employees/{id}')
     async def employee_detail(id:str,who=Depends(actor)):
         async with state() as (r,o):
             o.assignment(id)
             return dict(r.history(id),requests=[dict(x) for x in r.db.execute('SELECT * FROM non1_requests WHERE employee=? ORDER BY rowid',(id,))])
 
-    @app.get('/api/non1/employees/{id}/inputs')
+    @router.get('/employees/{id}/inputs')
     async def inputs(id:str,who=Depends(actor)):
         async with state() as (_,o):
             c=client(o.eligible(id)['account'])
             return await c.inputs()
 
-    @app.post('/api/non1/employees/{id}/trial')
+    @router.post('/employees/{id}/trial')
     async def trial(id:str,value:Run,who=Depends(actor)):
         async with state() as (r,o):
             a=o.eligible(id);row=r.get(id);check(row['state'] in ('draft','active'),'EMPLOYEE_NOT_ACTIVE')
@@ -199,11 +201,11 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
         with r.db:r.db.execute('UPDATE non1_requests SET observation=?,observed_at=? WHERE employee=? AND run_id=?',(encoded(detail),time.time(),id,run_id))
         return detail
 
-    @app.get('/api/non1/employees/{id}/runs/{run_id}')
+    @router.get('/employees/{id}/runs/{run_id}')
     async def observed(id:str,run_id:str,who=Depends(actor)):
         async with state() as (r,o):return await observe(r,o,id,run_id)
 
-    @app.post('/api/non1/employees/{id}/publish')
+    @router.post('/employees/{id}/publish')
     async def publish(id:str,value:Version,who=Depends(actor)):
         async with state() as (r,o):
             a=o.eligible(id);row=r.get(id)
@@ -216,7 +218,7 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
             with r.db:o.audit(who,'employee.published',id,dict(revision=result['active']))
             return result
 
-    @app.post('/api/non1/employees/{id}/submit')
+    @router.post('/employees/{id}/submit')
     async def submit(id:str,value:Run,who=Depends(actor)):
         async with state() as (r,o):
             a=o.eligible(id)
@@ -228,13 +230,15 @@ def create_app(config, *, client_factory=Client, admin_factory=Admin):
                 o.audit(who,'work.submitted',id,dict(run_id=result['run_id']))
             return result
 
-    @app.post('/api/non1/employees/{id}/disable')
+    @router.post('/employees/{id}/disable')
     async def disable(id:str,value:Version,who=Depends(actor)):
         async with state() as (r,o):
             o.assignment(id);identity=json.loads(r.get(id)['identity'])
             result=await r.disable(id,admin_factory(config['admin'],identity['scope'],r),expected_version=value.expected_version)
             with r.db:o.audit(who,'employee.disabled',id,dict(version=result['version']))
             return result
+    app.include_router(router,prefix="/api/v1")
+    app.include_router(router,prefix="/api/non1",include_in_schema=False)
     return app
 
 

@@ -1,0 +1,28 @@
+name: No.N1 frontend
+on:
+  pull_request:
+    paths: ['frontend/**', '.github/workflows/non1-frontend.yml']
+  push:
+    branches: [feat/lightweight-runtime-32]
+    paths: ['frontend/**', '.github/workflows/non1-frontend.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run test:non1
+      - run: npm run build:non1
+      - run: npx eslint src/Non1App.tsx src/non1-main.tsx src/apps/workforce/WorkforcePage.tsx src/apps/workforce/routes.ts vite.config.ts

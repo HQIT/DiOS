@@ -813,3 +813,5 @@ API、CLI、SDK 及原产物下载路径已接入版本级主体授权、当前�
 45 项不同后端用例、9 项前端模型测试、构建与 ESLint 通过；浏览器完成组织到员工停用的全路径，原生 Docker 进程验证 PID、会话及成果。模型质量、外部目录/SSO、细粒度业务权限及物理 Runtime/跨 Harness 切换继续单列。底座 66/79 不变，本次记入独立上层应用交付。
 
 [管理设计与标准依据](../design/non1-management-36-37.md) · [测试证据](../design/evidence/non1-management-36-37-20261204.json)
+
+No.N1 已提供独立根路径部署和统一导航；组织、员工、总览与执行记录连接真实服务，其余功能保留明确占位。URL/API 按 [地址契约](../design/non1-uri-contract.md) 治理，旧链接兼容，鉴权与 E2AG 沿用原链路。[验证记录](../design/evidence/non1-navigation-20261204.json)。

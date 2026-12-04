@@ -167,3 +167,8 @@ python cli/dios connector types
 MIT
 
 工具执行在最后一次权限检查返回后复核执行期限：过期请求被拒绝，审批保持未消耗。[E2AG 期限验证与部署证据](docs/design/evidence/tool-delegation-deadline-20261128.json)
+
+
+### No.N1 统一工作入口
+
+No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)
