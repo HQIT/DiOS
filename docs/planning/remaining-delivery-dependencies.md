@@ -70,9 +70,9 @@ Infrastructure > DiOS > 客户无关数字分身平台 > 客户应用。按 [ADR
 
 物理故障、HA、规模容量、真实目录/SSO 联验暂缓。#36 本地目录生命周期证据复用；#37 独立包完成模板、发布、任务关联和 E2AG 停用链路。开发使用专用合成身份及已验证的公开契约。#40 的单工作项、人工确认、返工、多 Run 历史、多岗位汇总、接管、审批和补偿已通过工程验证；A04/A05 在隔离 JSONL/ACP 进程上联合通过。F03-2.02/.03 已按本期通用范围结项；#59/#60 独立承担覆盖账本、质量口径与旧系统隔离适配。
 
-[目录授权接入](../design/directory-mapping-36.md) · [员工发布与验收](../design/workforce-registry-37.md) · [可运行员工包](../../applications/workforce-registry/README.md)。
+[目录授权接入](https://github.com/HQIT/No.N1/blob/main/docs/design/directory-mapping-36.md) · [员工发布与验收](https://github.com/HQIT/No.N1/blob/main/docs/design/workforce-registry-37.md) · [可运行员工包](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md)。
 
-[工作项状态与后续切片](../design/workitem-40.md)。
+[工作项状态与后续切片](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md)。
 
 #10/#9/#58 已按[工程结项记录](../engineering/engineering-closure-20261128.md)完成；#34 期限缺口已修复，整体安全审查及正式发布接受仍保留。
 

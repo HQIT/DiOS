@@ -64,9 +64,9 @@ flowchart TB
 
 ## 实际效果
 
-### No.N1：从组织建档到受控工作
+### 独立上层平台 No.N1：从组织建档到受控工作
 
-No.N1 的组织与员工页面已接入独立管理服务：创建部门与真人负责人，从岗位模板建立数字员工，完成真实试运行后启用，再发起工作、查看成果和停用。员工停用沿 DiOS 的 E2AG 链路撤销执行权限，历史持续保留。
+[No.N1](https://github.com/HQIT/No.N1) 已独立建库、构建与发布。组织与员工页面接入独立管理服务：创建部门与真人负责人，从岗位模板建立数字员工，完成真实试运行后启用，再发起工作、查看成果和停用。员工停用沿 DiOS 的 E2AG 链路撤销执行权限，历史持续保留。
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ flowchart LR
   D --> E[停用撤权 · 历史保留]
 ```
 
-[打开与部署 No.N1](applications/workforce-registry/README.md#non1-组织与员工管理-web-入口) · [组织模型、标准依据与能力边界](docs/design/non1-management-36-37.md)。本地验证使用真实容器进程和合成输入；当前管理员入口使用预置独立身份，企业目录/SSO 与业务角色仍按计划联验。
+[打开与部署 No.N1](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md#non1-组织与员工管理-web-入口) · [组织模型、标准依据与能力边界](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-management-36-37.md)。本地验证使用真实容器进程和合成输入；当前管理员入口使用预置独立身份，企业目录/SSO 与业务角色仍按计划联验。
 
 
 以下为真实 Console 的合成任务与演示数据界面。
@@ -104,34 +104,34 @@ MCP、Skills、Plugins 和受控能力包集中管理；查看来源、版本、
 | 场景 | 已验证的效果 | 证据 |
 | --- | --- | --- |
 | 跨主机身份与 E2AG | 两台 Linux/WSL 主机间权限隔离、凭据撤销、实际工具拦截通过 | [双机验证](docs/design/identity-access-qualification-33.md) |
-| 企业目录到执行权限 | 独立目录桥接包在线同步受管身份；部门隔离、移组/停用拦截、限流与中断恢复、旧授权拒绝，42 项测试通过 | [目录授权接入](docs/design/directory-mapping-36.md) |
+| 企业目录到执行权限 | 独立目录桥接包在线同步受管身份；部门隔离、移组/停用拦截、限流与中断恢复、旧授权拒绝，42 项测试通过 | [目录授权接入](https://github.com/HQIT/No.N1/blob/main/docs/design/directory-mapping-36.md) |
 | Worker 故障与资源预算 | 双机共享预算、Worker 退出后原尝试恢复、网络重连与离线撤权通过 | [预算与恢复](docs/design/resource-recovery-45.md) |
 | 外部智能体执行 | Cursor ACP 首条任务、审批、工具、报告与恢复路径已有真实执行证据 | [Harness 治理](docs/design/review-harness-58.md) |
-| 数字员工到可追溯任务 | 独立员工注册包共享岗位模板、发布绑定执行版本、关联真实任务；停用触发 E2AG 撤权 | [员工发布与任务闭环](docs/design/workforce-registry-37.md) |
-| 从执行结果到业务确认 | WorkItem 关联员工、Run 与成果；人工退回后新建返工轮次，逐轮保留目标、成果和决策，撤权后拒绝后续动作 | [工作项、返工与人工确认](docs/design/workitem-40.md) |
-| 多岗位共同完成一项工作 | 父项固定分工，子项独立执行、返工和确认；父级逐项核验成果权限后汇总复核 | [多岗位协作](docs/design/workitem-40.md#多岗位拆分与父级复核) |
-| 执行异常时人工接管 | 先等待原执行结束，迟到完成回调拒绝采纳并保留待复核内容；人工处理后交回新轮，审批与业务确认独立保留 | [接管与审批关联](docs/design/workitem-40.md#人工接管与审批关联) |
-| 已产生副作用后需要补偿 | 独立补偿任务经过 E2AG 与工具审批；原记录保留，补偿成果和原工作项分别人工复核 | [补偿与业务关闭](docs/design/workitem-40.md#显式补偿与业务关闭) |
+| 数字员工到可追溯任务 | 独立员工注册包共享岗位模板、发布绑定执行版本、关联真实任务；停用触发 E2AG 撤权 | [员工发布与任务闭环](https://github.com/HQIT/No.N1/blob/main/docs/design/workforce-registry-37.md) |
+| 从执行结果到业务确认 | WorkItem 关联员工、Run 与成果；人工退回后新建返工轮次，逐轮保留目标、成果和决策，撤权后拒绝后续动作 | [工作项、返工与人工确认](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md) |
+| 多岗位共同完成一项工作 | 父项固定分工，子项独立执行、返工和确认；父级逐项核验成果权限后汇总复核 | [多岗位协作](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md#多岗位拆分与父级复核) |
+| 执行异常时人工接管 | 先等待原执行结束，迟到完成回调拒绝采纳并保留待复核内容；人工处理后交回新轮，审批与业务确认独立保留 | [接管与审批关联](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md#人工接管与审批关联) |
+| 已产生副作用后需要补偿 | 独立补偿任务经过 E2AG 与工具审批；原记录保留，补偿成果和原工作项分别人工复核 | [补偿与业务关闭](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md#显式补偿与业务关闭) |
 | 应用独立交付 | 参考应用通过公开 SDK/API 接入，独立打包、升级与回滚 | [应用契约](docs/design/application-contract-47.md) |
 
 不同 Harness 的协议和控制能力存在差异，按[接入能力矩阵](docs/design/agent-integration-capability-matrix.md)逐项验证。平台预算预留约束派发额度；供应商费用硬上限需要对应通道支持。高可用、完整跨节点故障矩阵和规模容量按[既定路线](ROADMAP.md)持续推进。
 
-企业目录中的调岗和停用通过独立[目录桥接包](applications/directory-bridge/README.md)在线对账、发布，再由 DiOS 的 E2AG 执行门禁生效。部门、岗位规则与同步账本留在上层；故障后复核目录并接续未确认变更。当前在线验证使用本地 SCIM 测试服务，企业真实目录与 SSO 联验暂缓。
+企业目录中的调岗和停用通过独立[目录桥接包](https://github.com/HQIT/No.N1/blob/main/applications/directory-bridge/README.md)在线对账、发布，再由 DiOS 的 E2AG 执行门禁生效。部门、岗位规则与同步账本留在上层；故障后复核目录并接续未确认变更。当前在线验证使用本地 SCIM 测试服务，企业真实目录与 SSO 联验暂缓。
 
 ### 上层员工服务如何使用底座
 
-[数字员工注册包](applications/workforce-registry/README.md)提供“岗位模板 → 员工修订 → 受控发布 → 任务与成果 → 停用撤权”的可运行 CLI。员工档案保存在独立平台库中，执行通过公开 SDK/API 进入 DiOS；发布固定执行配置版本，后台配置变更会被拒绝。两名员工共享模板仍使用独立权限，重启应用后历史持续保留。
+[数字员工注册包](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md)提供“岗位模板 → 员工修订 → 受控发布 → 任务与成果 → 停用撤权”的可运行 CLI。员工档案保存在独立平台库中，执行通过公开 SDK/API 进入 DiOS；发布固定执行配置版本，后台配置变更会被拒绝。两名员工共享模板仍使用独立权限，重启应用后历史持续保留。
 
-上层 **WorkItem** 将“任务运行成功”接到“业务确认完成”：创建工作项、固定员工发布版本、关联成果，再由独立复核人明确确认。人工确认会重新核验当前成果权限与内容完整性；执行状态、业务状态和历史决策分别保存。需要补偿时，独立执行补偿任务，保留原历史并经人工复核后关闭。[运行示例与状态图](docs/design/workitem-40.md)
+上层 **WorkItem** 将“任务运行成功”接到“业务确认完成”：创建工作项、固定员工发布版本、关联成果，再由独立复核人明确确认。人工确认会重新核验当前成果权限与内容完整性；执行状态、业务状态和历史决策分别保存。需要补偿时，独立执行补偿任务，保留原历史并经人工复核后关闭。[运行示例与状态图](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md)
 
 当前底座基线完成 **66/79**。本期剩余 4 项安全与发布接受工作，物理环境与容量相关的 9 项延期；多 Harness 接入保留，运行中跨实现交接作为后续候选。[本期交付范围与接受清单](docs/planning/closure-scope-20261128.md) · [Docker / 采集器 / Harness 工程结项](docs/engineering/engineering-closure-20261128.md) · [人在回路验收：操作、观察与证据](docs/engineering/hil-acceptance.md)
 
 
-人工退回可进入下一轮执行。同一工作项下，每轮拥有独立 Run 和 E2AG 授权，历史目标、员工版本、成果及决策连续保留；同轮重试复用原任务，新轮重新检查当前权限。[返工命令与历史查询](applications/workforce-registry/README.md#退回返工与多-run-历史)
+人工退回可进入下一轮执行。同一工作项下，每轮拥有独立 Run 和 E2AG 授权，历史目标、员工版本、成果及决策连续保留；同轮重试复用原任务，新轮重新检查当前权限。[返工命令与历史查询](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md#退回返工与多-run-历史)
 
-多岗位协作通过父子工作项组织：每名员工独立执行子项，复核人分别确认成果；父级取得各项成果的读取授权后统一复核。子项全部通过后仍需父级明确确认；父子关系、分工和业务决策都保存在上层平台。[拆分与汇总示例](applications/workforce-registry/README.md#多岗位拆分与父级汇总复核)
+多岗位协作通过父子工作项组织：每名员工独立执行子项，复核人分别确认成果；父级取得各项成果的读取授权后统一复核。子项全部通过后仍需父级明确确认；父子关系、分工和业务决策都保存在上层平台。[拆分与汇总示例](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md#多岗位拆分与父级汇总复核)
 
-异常工作可由人工接管：取消对账完成后再交回员工，新轮重新验证权限。工作项可查询各轮工具审批及失效记录，显示观察时间和未完整同步的范围。[接管命令与审批查询](applications/workforce-registry/README.md#人工接管与运行时审批关联)
+异常工作可由人工接管：取消对账完成后再交回员工，新轮重新验证权限。工作项可查询各轮工具审批及失效记录，显示观察时间和未完整同步的范围。[接管命令与审批查询](https://github.com/HQIT/No.N1/blob/main/applications/workforce-registry/README.md#人工接管与运行时审批关联)
 
 ## 开始使用
 
@@ -171,4 +171,4 @@ MIT
 
 ### No.N1 统一工作入口
 
-No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)
+No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)

@@ -804,7 +804,7 @@ API、CLI、SDK 及原产物下载路径已接入版本级主体授权、当前�
 
 按 2026-11-28 的安排，物理故障、HA 和规模容量继续暂缓。既定 #36 的完整快照映射与受管身份在线生命周期同步已完成：SCIM GET/ETag、持久发布账本、限流与中断恢复、CLI/API/E2AG 联验，42 项通过。组织岗位语义和同步状态留在上层包；下一步企业真实目录/SSO/服务代理联合接入，按上层身份验收继续 #37；#40 与 #29 的本期工程资格已结项。真实源端点、读取授权及 IdP 映射待确定。#36 原依赖及最终验收保留，底座仍为 66/79，剩余 13 项。
 
-[交付与剩余条件](../design/directory-mapping-36.md) · [可运行样例](../../applications/directory-bridge/README.md)。
+[交付与剩余条件](https://github.com/HQIT/No.N1/blob/main/docs/design/directory-mapping-36.md) · [可运行样例](https://github.com/HQIT/No.N1/blob/main/applications/directory-bridge/README.md)。
 
 ### No.N1 组织与数字员工闭环
 
@@ -812,6 +812,6 @@ API、CLI、SDK 及原产物下载路径已接入版本级主体授权、当前�
 
 45 项不同后端用例、9 项前端模型测试、构建与 ESLint 通过；浏览器完成组织到员工停用的全路径，原生 Docker 进程验证 PID、会话及成果。模型质量、外部目录/SSO、细粒度业务权限及物理 Runtime/跨 Harness 切换继续单列。底座 66/79 不变，本次记入独立上层应用交付。
 
-[管理设计与标准依据](../design/non1-management-36-37.md) · [测试证据](../design/evidence/non1-management-36-37-20261204.json)
+[管理设计与标准依据](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-management-36-37.md) · [测试证据](https://github.com/HQIT/No.N1/blob/main/docs/design/evidence/non1-management-36-37-20261204.json)
 
-No.N1 已提供独立根路径部署和统一导航；组织、员工、总览与执行记录连接真实服务，其余功能保留明确占位。URL/API 按 [地址契约](../design/non1-uri-contract.md) 治理，旧链接兼容，鉴权与 E2AG 沿用原链路。[验证记录](../design/evidence/non1-navigation-20261204.json)。
+No.N1 已提供独立根路径部署和统一导航；组织、员工、总览与执行记录连接真实服务，其余功能保留明确占位。URL/API 按 [地址契约](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-uri-contract.md) 治理，旧链接兼容，鉴权与 E2AG 沿用原链路。[验证记录](https://github.com/HQIT/No.N1/blob/main/docs/design/evidence/non1-navigation-20261204.json)。
