@@ -220,7 +220,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
         <a href="#workbench/employee/overview" className="wb-brand">
           <span className="wb-brand-mark">N+</span>
           <span>
-            No.N1<small>{translateUI("企业的第 N+1 个部门")}</small>
+            No.N1<small>{translateUI("数字员工服务平台")}</small>
           </span>
         </a>
         <div className="wb-org">
@@ -230,12 +230,13 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
         </div>
         <span className="wb-nav-label">{translateUI("WORKSPACE")}</span>
         <nav aria-label={translateUI("工作台导航")}>
+          <a href="#workforce/organization">{translateUI("组织与成员")}</a>
           {NAV.map(([key, icon, label]) => (
             <a
               key={key}
               className={section === key ? "active" : ""}
               aria-current={section === key ? "page" : undefined}
-              href={`#workbench/${role}/${key}`}
+              href={key === "employees" ? "#workforce/employees" : `#workbench/${role}/${key}`}
             >
               <span aria-hidden="true">{translateUI(icon)}</span>
               {translateUI(label)}

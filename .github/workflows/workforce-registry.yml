@@ -10,6 +10,11 @@ on:
       - 'backend/app/runtime/application_contracts.py'
       - 'scripts/qualify_workforce_registry.py'
       - '.github/workflows/workforce-registry.yml'
+  pull_request:
+    paths:
+      - 'applications/workforce-registry/**'
+      - 'scripts/qualify_workforce_registry.py'
+      - '.github/workflows/workforce-registry.yml'
   workflow_dispatch:
 permissions:
   contents: read

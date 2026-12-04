@@ -2085,7 +2085,9 @@
         "evidence": [
           "docs/design/directory-mapping-36.md",
           "docs/design/evidence/directory-mapping-36-20261128.json",
-          "docs/design/evidence/directory-lifecycle-36-20261128.json"
+          "docs/design/evidence/directory-lifecycle-36-20261128.json",
+          "docs/design/non1-management-36-37.md",
+          "docs/design/evidence/non1-management-36-37-20261204.json"
         ],
         "package": "applications/directory-bridge",
         "verification": {
@@ -2100,10 +2102,21 @@
         "scope_note": "Independent upper platform preparation within original #36 scope; original dependency and final acceptance gates retained; not counted in 79 core capability items.",
         "completed_slices": [
           "complete snapshot mapping through trusted identity CLI/E2AG",
-          "online SCIM known-resource GET/ETag, durable publish outbox and recovery"
+          "online SCIM known-resource GET/ETag, durable publish outbox and recovery",
+          "No.N1 department hierarchy and human owners with reference/version guards"
         ],
-        "source_dependency": "Real enterprise directory and SSO joint verification deferred by user on 2026-11-28; retain endpoint, reader authority and IdP mapping dependencies."
-      }
+        "source_dependency": "Real enterprise directory and SSO joint verification deferred by user on 2026-11-28; retain endpoint, reader authority and IdP mapping dependencies.",
+        "management_delivery": {
+          "state": "completed",
+          "package": "dios-workforce-registry==0.7.0",
+          "backend_unique_passed": 45,
+          "frontend_model_passed": 9,
+          "native_worker": "PASS",
+          "browser": "PASS",
+          "scope": "single organization admin/reader, pre-provisioned dedicated execution identities"
+        }
+      },
+      "status": "In Progress"
     },
     {
       "id": "S01-2",
@@ -2152,11 +2165,14 @@
         "completed_slices": [
           "immutable templates and employee revision history",
           "compatible publication and durable task association",
-          "employee disable through E2AG revocation"
+          "employee disable through E2AG revocation",
+          "No.N1 real web creation, trial-gated publication, governed work and retained disable history"
         ],
         "evidence": [
           "docs/design/workforce-registry-37.md",
-          "docs/design/evidence/workforce-registry-37-20261128.json"
+          "docs/design/evidence/workforce-registry-37-20261128.json",
+          "docs/design/non1-management-36-37.md",
+          "docs/design/evidence/non1-management-36-37-20261204.json"
         ],
         "verification": {
           "passed": 46,
@@ -2166,9 +2182,18 @@
         "remaining": [
           "physical Runtime replacement preserving identity and history",
           "live cross-Harness switch qualification",
-          "platform identity/delegation joint acceptance and multiuser entrypoint"
+          "enterprise SSO, fine-grained business roles and service delegation joint acceptance"
         ],
-        "scope_note": "Original four acceptance requirements and dependencies retained. Local engineering consumes verified contracts with synthetic dedicated principals; external directory is deferred. Independent application slices do not increment 79 core items."
+        "scope_note": "Original four acceptance requirements and dependencies retained. Local engineering consumes verified contracts with synthetic dedicated principals; external directory is deferred. Independent application slices do not increment 79 core items.",
+        "management_delivery": {
+          "state": "completed",
+          "package": "dios-workforce-registry==0.7.0",
+          "backend_unique_passed": 45,
+          "frontend_model_passed": 9,
+          "native_worker": "PASS",
+          "browser": "PASS",
+          "scope": "single organization admin/reader, pre-provisioned dedicated execution identities"
+        }
       }
     },
     {

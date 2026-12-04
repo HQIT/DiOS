@@ -4,13 +4,15 @@ import { AuthSessionContext } from "./lib/authSession";
 import AccessGate from "./components/AccessGate";
 import ConsolePage from "./apps/console/ConsolePage";
 import ChatPage from "./apps/chat/ChatPage";
+import WorkforcePage from "./apps/workforce/WorkforcePage";
 import WorkbenchPage from "./apps/workbench/WorkbenchPage";
 
 import PreferencesControls from "./components/PreferencesControls";
 import { usePreferences } from "./lib/preferences";
 
-type AppId = "console" | "chat" | "workbench";
+type AppId = "console" | "chat" | "workbench" | "workforce";
 const APPS: { id: AppId; label: string }[] = [
+  { id: "workforce", label: "No.N1" },
   { id: "workbench", label: "No.N1 工作台原型" },
   { id: "console", label: "Console" },
   { id: "chat", label: "Chat" },
@@ -39,8 +41,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = currentApp === "workbench" ? "No.N1" : "DiOS";
+    document.title = (currentApp === "workbench" || currentApp === "workforce") ? "No.N1" : "DiOS";
   }, [currentApp]);
+
+  if (currentApp === "workforce") return <WorkforcePage sub={sub} />;
 
   // This route contains synthetic, in-memory fixtures only. Console and Chat
   // retain AccessGate; the prototype must never import protected API clients.

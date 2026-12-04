@@ -764,6 +764,8 @@ export const messages: Record<string, string> = {
   "调整场景、状态或搜索条件后查看。": "Adjust the scenario, state or search filters.",
   "清除筛选": "Clear filters",
   "企业的第 N+1 个部门": "Your company’s N+1 department",
+  "组织与成员": "Organization & people",
+  "数字员工服务平台": "Digital workforce service platform",
   "北辰工作空间": "Beichen workspace",
   "合成组织 · 参考场景": "Synthetic organization · Reference scenarios",
   "工作台导航": "Workbench navigation",

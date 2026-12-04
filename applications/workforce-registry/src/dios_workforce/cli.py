@@ -25,6 +25,7 @@ class Client:
         token = load(config["token_file"], private=True).decode().strip()
         self.sdk = TaskClient(config["base_url"], token, required_contract="1")
     async def identity(self): return await asyncio.to_thread(self.sdk.identity)
+    async def inputs(self): return await asyncio.to_thread(self.sdk.inputs)
     async def profiles(self): return await asyncio.to_thread(self.sdk.profiles)
     async def runtime_contract(self): return await asyncio.to_thread(self.sdk.runtime_contract)
     async def submit(self, profile_id, sample_id, goal, **kwargs):

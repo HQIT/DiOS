@@ -2,7 +2,7 @@
 
 同一数字员工可按工作类型绑定不同执行配置，保留稳定身份、职责、版本和任务历史。WorkItem 负责业务目标、员工绑定、成果关联和人工确认。模板、修订与工作项存放在独立 SQLite 中；DiOS 提供任务、成果和 E2AG 执行治理。
 
-No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员工管理与协作能力。本包是 No.N1 的独立 Linux/WSL 管理包。当前入口为受信任运维 CLI；多人 Web 管理和业务角色审批由后续平台入口承接。
+No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员工管理与协作能力。本包是 No.N1 的独立 Linux/WSL 管理包。提供受信任运维 CLI 和 No.N1 组织/员工管理 Web API；真实企业 SSO 与细粒度业务角色沿 #36 后续联验。
 
 ## 安装
 
@@ -10,7 +10,7 @@ No.N1 定位为“企业的第 N+1 个部门”，提供客户无关的数字员
 
 ```bash
 pip wheel --no-deps sdk/python applications/workforce-registry -w workspace/workforce-dist
-pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.6.0-py3-none-any.whl
+pip install workspace/workforce-dist/dios_sdk-0.1.22-py3-none-any.whl workspace/workforce-dist/dios_workforce_registry-0.7.0-py3-none-any.whl
 dios-workforce --help
 dios-workitem --help
 ```
@@ -235,3 +235,44 @@ python scripts/qualify_workforce_registry.py --output workspace/workforce-joint 
 样例不调用外部模型、不发送业务消息；真实 Harness 接入沿用已有专项证据。
 
 [员工分层与验收](../../docs/design/workforce-registry-37.md) · [WorkItem 状态与验收](../../docs/design/workitem-40.md)
+
+
+## No.N1 组织与员工管理 Web 入口
+
+0.7.0 提供真实部门树、真人成员、员工建档、试运行、启用、工作与停用历史。组织与员工数据存入独立上层 SQLite；真实任务、会话、成果和撤权由 DiOS 提供。[设计与标准依据](../../docs/design/non1-management-36-37.md)
+
+安装 Web 可选依赖后启动独立服务：
+
+```bash
+pip install './applications/workforce-registry[web]'
+non1-server --config /srv/non1/non1.json --port 13593
+```
+
+配置须属主独占读取，示例结构如下；accounts 使用前述员工连接配置，templates 使用前述模板完整定义，admin 使用前述管理员配置。每个账号只分配一个员工，凭据至少 32 字符且由管理端预置。
+
+```json
+{
+  "organization": "企业数字服务部门",
+  "state_dir": "/srv/non1/state",
+  "allowed_origins": ["https://non1.example.com"],
+  "operators": [{"id": "platform-admin", "role": "admin", "token_file": "/srv/non1/secrets/operator.token"}],
+  "accounts": {},
+  "templates": {},
+  "admin": {}
+}
+```
+
+操作者角色为 admin 或 reader，均以当前单组织为数据范围；reader 无写入权。配置中的 accounts、templates、admin 填写完整后方可执行员工闭环。部署代理将 `/dios/api/non1` 转发至独立 No.N1 服务的 `/api/non1`；管理服务只绑定回环地址。前端入口为 `/dios/#workforce/organization` 和 `/dios/#workforce/employees`。远程部署由同源 HTTPS 代理提供入口。
+
+首轮本地运行可使用隔离验证环境：
+
+```bash
+PYTHONPATH=backend:sdk/python/src:applications/workforce-registry/src \
+  backend/.venv/bin/python scripts/run_non1_development.py \
+  --state-dir "$PWD/workspace/non1-development" \
+  --image dios-backend:tool-deadline-20261128
+```
+
+镜像须已在本机，脚本不拉取或构建镜像。No.N1 API 使用 13593、隔离 DiOS API 使用 13594；一个真实 Docker Worker 处理登记的合成输入，无外部模型调用。管理员凭据文件位置由脚本输出，内容不输出。首次生成 6 个专属验证身份，有效期 7 天；再次运行沿用原配置和历史，不自动重置或延期凭据。现有业务实例不参与此验证。
+
+在页面依次创建部门、添加真人负责人、指定部门负责人、从模板创建员工，完成试运行后启用，再提交一项工作。停用将撤销执行身份，历史仍可查看，已保存观测显示时间。部门停用前应迁移成员并停用所关联的有效员工；成员停用前应交接其负责人引用。

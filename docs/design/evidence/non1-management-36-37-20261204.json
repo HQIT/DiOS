@@ -1,0 +1,242 @@
+{
+  "result": "PASS",
+  "application": "dios-workforce-registry==0.7.0",
+  "unique_backend_tests": 45,
+  "skipped": 0,
+  "verification_batches": [
+    {
+      "passed": 43,
+      "scope": "workforce regression; 39 unchanged registry/workitem tests reused",
+      "command": "python scripts/qualify_workforce_registry.py --output workspace/non1-qualification"
+    },
+    {
+      "passed": 6,
+      "scope": "final management code: five API/E2AG cases and one native Docker process",
+      "command": "DIOS_WORKITEM_TEST_IMAGE=dios-backend:tool-deadline-20261128 python -m unittest -v test_management.ManagementTests test_management.NativeManagementTests"
+    }
+  ],
+  "cases": [
+    {
+      "test": "test_registry.RegistryTests.test_changed_runtime_keeps_uncertain_request_and_original_revision",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_cli_reads_durable_history_and_utf8_after_writer_exits",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_disable_uncertainty_blocks_new_work_then_reconciles",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_lost_submission_receipt_resumes_original_task",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_no_e2ag_or_changed_identity_or_profile_rejects",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_principal_exclusivity_and_optimistic_version",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_template_snapshot_and_history_survive_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_registry.RegistryTests.test_unsupported_requirements_cannot_replace_publication",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_disable_admin_cli_revokes_claimed_work_and_preserves_identity",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_profile_precondition_rejects_drift_before_durable_admission",
+      "state": "passed"
+    },
+    {
+      "test": "test_runtime_integration.RuntimeIntegrationTests.test_run_result_isolation_and_history_survive_app_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_corrupt_artifact_cannot_enter_review_and_reject_is_not_success",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_revoked_reviewer_access_cannot_confirm_cached_evidence",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_self_review_stale_version_and_disabled_employee_rejected",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemIntegrationTests.test_success_requires_explicit_human_decision_and_keeps_evidence",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_bound_publication_cannot_silently_change",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_duplicate_create_dispatch_recovery_and_process_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_workitems.WorkItemTests.test_timeout_and_invalid_result_keep_pending_business_state",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_new_round_still_rechecks_live_e2ag_at_dispatch",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_revoked_review_access_and_disabled_employee_block_rework",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkIntegrationTests.test_two_real_runs_have_separate_authority_and_preserved_decisions",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_legacy_pending_submission_keeps_first_round_key",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_only_returned_work_can_start_new_round",
+      "state": "passed"
+    },
+    {
+      "test": "test_rework.ReworkTests.test_rework_replay_conflict_and_unknown_dispatch_survive_restart",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_child_rework_is_preserved_and_parent_rejection_does_not_rewrite_children",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_parent_actor_cannot_self_review_and_split_cannot_expand_e2ag",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupIntegrationTests.test_two_roles_require_separate_parent_review_and_live_access",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupTests.test_fixed_children_replay_atomic_failure_and_no_cycles",
+      "state": "passed"
+    },
+    {
+      "test": "test_groups.GroupTests.test_parent_never_dispatches_and_pending_children_never_pass",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_real_approval_and_revocation_are_linked_without_business_completion",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_running_takeover_waits_for_worker_confirmation_and_fences_old_authority",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionIntegrationTests.test_takeover_requires_cancel_permission_and_new_round_current_authority",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_approval_sync_failure_partial_and_stale_data_preserve_history",
+      "state": "passed"
+    },
+    {
+      "test": "test_interventions.InterventionTests.test_lost_cancel_response_restart_and_handback_fence",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationIntegrationTests.test_compensation_preserves_real_revoked_approval_and_requires_fresh_result_access",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_compensation_plan_replay_restart_assignment_and_recursion_fences",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_unknown_effect_partial_observation_and_failed_compensation_stay_open",
+      "state": "passed"
+    },
+    {
+      "test": "test_compensations.CompensationTests.test_unsettled_source_and_wrong_reviewer_cannot_start_compensation",
+      "state": "passed"
+    },
+    {
+      "test": "test_takeover_joint.TakeoverJointTests.test_late_result_is_reviewed_without_accepting_cancelled_work",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_corrupt_artifact_does_not_publish",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_disable_fences_inflight_work_and_foreign_run_is_rejected",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_durable_create_trial_publish_run_and_disable",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_latest_unconfirmed_trial_blocks_publish",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.ManagementTests.test_organization_cycles_versions_ownership_and_authorization",
+      "state": "passed"
+    },
+    {
+      "test": "test_management.NativeManagementTests.test_actual_container_process_session_and_artifact",
+      "state": "passed"
+    }
+  ],
+  "source_hashes": {
+    "applications/workforce-registry/src/dios_workforce/service.py": "d9b081a599e909d44947a6135cded3d1e04cea54d1f4fb8778b3530e45401fe7",
+    "applications/workforce-registry/src/dios_workforce/organization.py": "4a5f66697557807a8fc8d81e43cc578f23266237dfe8ae62fb0aac1c10389603",
+    "applications/workforce-registry/src/dios_workforce/cli.py": "b34d2e67504df9ec66e2e2d83e84690e207fc29b51ee1699d20af299910754ba",
+    "applications/workforce-registry/tests/test_management.py": "cc33bbfa8fdf15c9d57f7dd519e984fdb3d4b68223f235e3a7564be6017758d1",
+    "frontend/src/apps/workforce/WorkforcePage.tsx": "e9b791daee76c0660254b8d9d0c88884f975f9689cf192c92b1ffe3b4e27a273",
+    "scripts/run_non1_development.py": "f41b6cda1deea7ba5f709a1fd9cec66d823a39339ebd8251df5e66a38a1dc0f7"
+  },
+  "frontend": {
+    "build": "PASS",
+    "workbench_tests": 9,
+    "eslint": "PASS"
+  },
+  "browser": {
+    "result": "PASS",
+    "organization": "数字服务部",
+    "owner": "本地验证负责人",
+    "employee": "技术支持助手",
+    "trial_run": "c667ba1f-72d2-4f1e-9956-162c0b0697e9",
+    "work_run": "91589801-eef5-4adf-b04b-34cfcb7704ba",
+    "steps": [
+      "create department and person",
+      "set department leader",
+      "create draft from template and dedicated identity",
+      "submit trial and verify successful artifacts",
+      "activate fixed revision",
+      "submit work and inspect result",
+      "disable employee and retain both Runs"
+    ]
+  },
+  "conditions": {
+    "execution": "real local DiOS Worker and Docker PID/session; deterministic JSONL process; synthetic input; no LLM call",
+    "authorization": "actual E2AG admission/execution/result boundaries, SDK and identity-update CLI",
+    "storage": "independent No.N1 SQLite and private server credentials",
+    "roles": "single organization trusted admin and reader; member records are not login users"
+  },
+  "remaining": [
+    "enterprise directory and SSO joint verification",
+    "fine-grained business roles and service delegation",
+    "physical Runtime replacement",
+    "live cross-Harness switch"
+  ]
+}
