@@ -218,7 +218,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
     <div className="workbench">
       <aside className="wb-sidebar">
         <a href="#workbench/employee/overview" className="wb-brand">
-          <span className="wb-brand-mark">N1</span>
+          <span className="wb-brand-mark">N+</span>
           <span>
             No.N1<small>{translateUI("企业的第 N+1 个部门")}</small>
           </span>
