@@ -157,7 +157,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
       <button
         className="wb-secondary"
         onClick={() =>
-          download("dios-demo-work.json", JSON.stringify(snapshot, null, 2))
+          download("non1-demo-work.json", JSON.stringify(snapshot, null, 2))
         }
       >{translateUI("导出当前视图")}</button>
     </div>
@@ -218,9 +218,9 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
     <div className="workbench">
       <aside className="wb-sidebar">
         <a href="#workbench/employee/overview" className="wb-brand">
-          <span className="wb-brand-mark">D</span>
+          <span className="wb-brand-mark">N1</span>
           <span>
-            DiOS<small>{translateUI("数字员工服务平台")}</small>
+            No.N1<small>{translateUI("企业的第 N+1 个部门")}</small>
           </span>
         </a>
         <div className="wb-org">
@@ -642,7 +642,7 @@ export default function WorkbenchPage({ sub }: { sub: string }) {
             </Card>
           )}
           <footer className="wb-footer">
-            <span>{translateUI("DiOS · 工作有归属，执行可追溯，成果可验收")}</span>
+            <span>{translateUI("No.N1 · 工作有归属，执行可追溯，成果可验收")}</span>
             <span>{translateUI("演示数据水位")}{translateUI(snapshot.watermark)}</span>
           </footer>
         </main>
@@ -666,7 +666,7 @@ function WorkDetail({
   const canAct = role !== "admin" && !terminal;
   const result = `# ${work.title}
 
-> DiOS 合成场景成果，供交互评审。
+> No.N1 合成场景成果，供交互评审。
 
 ## 输入
 ${s.input}

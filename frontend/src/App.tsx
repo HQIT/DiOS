@@ -11,7 +11,7 @@ import { usePreferences } from "./lib/preferences";
 
 type AppId = "console" | "chat" | "workbench";
 const APPS: { id: AppId; label: string }[] = [
-  { id: "workbench", label: "工作台原型" },
+  { id: "workbench", label: "No.N1 工作台原型" },
   { id: "console", label: "Console" },
   { id: "chat", label: "Chat" },
 ];
@@ -37,6 +37,10 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useEffect(() => {
+    document.title = currentApp === "workbench" ? "No.N1" : "DiOS";
+  }, [currentApp]);
 
   // This route contains synthetic, in-memory fixtures only. Console and Chat
   // retain AccessGate; the prototype must never import protected API clients.

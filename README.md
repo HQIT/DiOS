@@ -28,7 +28,7 @@ DiOS 是业务无关的开源 **Agent OS**：接入智能体与工具，持久�
 ```mermaid
 flowchart TB
     A[客户应用系统<br/>销售服务 · 工程协同<br/>教育服务 · 更多应用]
-    P[数字分身平台<br/>员工与岗位 · 人工协作<br/>业务工作流]
+    P[No.N1 · 企业的第 N+1 个部门<br/>员工与岗位 · 人工协作<br/>业务工作流]
     D[DiOS · 通用能力底座<br/>任务与事件 · E2AG 治理<br/>身份 · 资源 · 预算<br/>执行恢复 · 对象证据<br/>能力注册 · 运行观测]
     I[Infrastructure<br/>Linux / WSL · 容器 · K8s<br/>存储与网络]
     H[Agentic Harness<br/>Cursor · Codex<br/>DeepSeek Harness<br/>DiAgent]
@@ -42,7 +42,7 @@ flowchart TB
     style D fill:#eaf1ff,stroke:#4263eb,stroke-width:3px,color:#14244d
 ```
 
-组织、岗位、客户、项目和业务流程由上层产品定义；DiOS 管理主体、资源引用、执行授权与运行状态。数字分身平台保持客户无关，客户应用承载各自业务。应用也可直接组合 DiOS 能力。[能力边界与独立部署](docs/adr/0011-capability-only-platform-boundary.md)
+组织、岗位、客户、项目和业务流程由上层产品定义；DiOS 管理主体、资源引用、执行授权与运行状态。**No.N1** 是客户无关的数字员工平台，定位为“企业的第 N+1 个部门”；客户应用承载各自业务。应用也可直接组合 DiOS 能力。[能力边界与独立部署](docs/adr/0011-capability-only-platform-boundary.md)
 
 ### 一项任务怎样成为可治理的执行
 
