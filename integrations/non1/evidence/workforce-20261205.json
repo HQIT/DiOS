@@ -1,0 +1,23 @@
+{
+  "result": "PASS",
+  "suite": "DiOS-owned No.N+1 joint qualification",
+  "selection": [
+    "test_runtime_integration.RuntimeIntegrationTests.test_disable_admin_sdk_revokes_claimed_work_and_preserves_identity"
+  ],
+  "tests_run": 1,
+  "skipped": 0,
+  "duration_seconds": 3.831,
+  "packages": {
+    "dios-sdk": "0.1.23",
+    "dios-workforce-registry": "0.7.9",
+    "dios-directory-bridge": "0.3.0"
+  },
+  "test_source_revision": "3e57db020db29c95f56726fd32b1259ddf0346b0",
+  "coverage_map": "integrations/non1/coverage-map.json",
+  "conditions": "real DiOS API and E2AG; installed application; isolated synthetic identities and state",
+  "not_qualified": [
+    "live customer workflow or directory",
+    "physical-node failure",
+    "native Docker cases; require --native-image"
+  ]
+}

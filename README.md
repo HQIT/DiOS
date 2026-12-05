@@ -172,4 +172,6 @@ MIT
 
 ### No.N1 统一工作入口
 
+No.N+1 的应用 API 与 DiOS API、Worker 独立运行，业务库由 No.N+1 管理。应用测试留在其独立仓库；涉及 DiOS 内部状态与 E2AG 的[联合验证](integrations/non1/README.md)由 DiOS 维护，通过安装包验证固定版本客户端，生产运行不依赖上层应用包。
+
 No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)
