@@ -26,3 +26,9 @@ python scripts/qualify_non1_joint.py --suite directory-bridge --output workspace
 验证结果分别记录应用测试、DiOS 内部联合验证和独立服务的 API/SDK 联验。测试替身不提供真实 E2AG 生效证明。
 
 本次迁移仅执行受影响的两项真实 E2AG 撤权用例：[员工撤权](evidence/workforce-20261205.json)、[目录停用/重放/再启用](evidence/directory-20261205.json)。其余迁移用例完成加载与方法内容映射检查，未重复运行全套回归。
+
+## 客户应用人工审批接口联验
+
+`qualify_human_approval.py --output result.json` 使用已安装的 No.N+1 包，启动隔离 TCP 服务及真实 Worker Unix 工具通道。复用 FilePrincipals、FileApprovers 与 E2AG，覆盖批准后 MCP 执行一次、重复回复、拒绝、撤权、参数/会话变化和员工身份拒绝。凭据临时生成，客户配置与身份服务保持原状。
+
+[联验结果](evidence/human-approval-api-20261205.json)。No.N+1 PR #24；不执行模型或完整原生 Worker 回归。
