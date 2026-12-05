@@ -1,0 +1,1231 @@
+{
+  "source_repository": "HQIT/No.N1",
+  "source_revision": "3e57db020db29c95f56726fd32b1259ddf0346b0",
+  "test_ownership": [
+    {
+      "source": "applications/workforce-registry/tests/test_organization_lifecycle.py",
+      "class": "OrganizationLifecycleTests",
+      "method": "test_member_delete_restore_retains_id_and_audit_with_stale_write_guard",
+      "owner": "DiOS",
+      "ast_sha256": "2b662143a256394eff6d320cc70cc0366e5852f9cf2fc7ce01bb9aeab7bef2b1",
+      "destination": "integrations/non1/workforce-registry/tests/test_organization_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_lifecycle.py",
+      "class": "OrganizationLifecycleTests",
+      "method": "test_departments_block_even_inactive_references_and_restore_parent_first",
+      "owner": "DiOS",
+      "ast_sha256": "d5696dc8fd25d469cecba89a008f8beb4711f1c86f9db812dbf38fd1ea8a554b",
+      "destination": "integrations/non1/workforce-registry/tests/test_organization_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_lifecycle.py",
+      "class": "OrganizationLifecycleTests",
+      "method": "test_owner_and_department_history_references_cannot_be_deleted",
+      "owner": "DiOS",
+      "ast_sha256": "c97223a4284f720224043d5027286f7e41f139398bdcc0b88760274536ef1a26",
+      "destination": "integrations/non1/workforce-registry/tests/test_organization_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_lifecycle.py",
+      "class": "OrganizationLifecycleTests",
+      "method": "test_delete_restore_and_recycle_bin_obey_role_and_department_scope",
+      "owner": "DiOS",
+      "ast_sha256": "4f9f18ffc5b7e7a3939bd45f0d986da176836f73dbab6b9d1915d2b6510a761f",
+      "destination": "integrations/non1/workforce-registry/tests/test_organization_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemTests",
+      "method": "test_duplicate_create_dispatch_recovery_and_process_restart",
+      "owner": "No.N1",
+      "ast_sha256": "eddcbb7b11a4edadcccf51b46b2f23d2c6d56a3141d8828f41eb995dac578c16",
+      "destination": "applications/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemTests",
+      "method": "test_bound_publication_cannot_silently_change",
+      "owner": "No.N1",
+      "ast_sha256": "6d5f9115be35783e0fc2f9943bb2735c978e878a4d9e66f6ea9a8386155af0ab",
+      "destination": "applications/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemTests",
+      "method": "test_timeout_and_invalid_result_keep_pending_business_state",
+      "owner": "No.N1",
+      "ast_sha256": "9b067d7e46ace931771a1fa97416e4ba107c7d4fc709a73c3c8d0c43f9364155",
+      "destination": "applications/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemIntegrationTests",
+      "method": "test_success_requires_explicit_human_decision_and_keeps_evidence",
+      "owner": "DiOS",
+      "ast_sha256": "e34049b1f300d01842a58cade82719bddde8bafc370bd3d6e4e32ea8c8bd3bb9",
+      "destination": "integrations/non1/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemIntegrationTests",
+      "method": "test_revoked_reviewer_access_cannot_confirm_cached_evidence",
+      "owner": "DiOS",
+      "ast_sha256": "d8799283402857e9ac0579c2ca85f4ea8073df497afee16e5fde6a623ef76530",
+      "destination": "integrations/non1/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemIntegrationTests",
+      "method": "test_corrupt_artifact_cannot_enter_review_and_reject_is_not_success",
+      "owner": "DiOS",
+      "ast_sha256": "8453ddb46d27f57b9cf5ee5c070603e148736f7c2850f108cee5a3e020890676",
+      "destination": "integrations/non1/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "class": "WorkItemIntegrationTests",
+      "method": "test_self_review_stale_version_and_disabled_employee_rejected",
+      "owner": "DiOS",
+      "ast_sha256": "f03620bdd0b41ca5762f2d4e98f4a1bab7d11ad6df15a84452cf7fc3858867aa",
+      "destination": "integrations/non1/workforce-registry/tests/test_workitems.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_takeover_joint.py",
+      "class": "TakeoverJointTests",
+      "method": "test_late_result_is_reviewed_without_accepting_cancelled_work",
+      "owner": "DiOS",
+      "ast_sha256": "399dec3546bff80175a8b5555dfaa5b0b597ad84ed77f05ad1db9fd4e339f8ec",
+      "destination": "integrations/non1/workforce-registry/tests/test_takeover_joint.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_workitem_joint_native.py",
+      "class": "WorkItemNativeTests",
+      "method": "test_duplicate_triggers_retry_two_implementations_compensation_and_human_close",
+      "owner": "DiOS",
+      "ast_sha256": "a865e79a6bde443f7c8550fcaec7c4c6f692ac6abc46f053b6f8143411287f84",
+      "destination": "integrations/non1/workforce-registry/tests/test_workitem_joint_native.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "class": "InterventionTests",
+      "method": "test_lost_cancel_response_restart_and_handback_fence",
+      "owner": "No.N1",
+      "ast_sha256": "307030ec6297e4a3212033e2a59e3443fd1ff9bb23b9572ac7787a4b9a0104ea",
+      "destination": "applications/workforce-registry/tests/test_interventions.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "class": "InterventionTests",
+      "method": "test_approval_sync_failure_partial_and_stale_data_preserve_history",
+      "owner": "No.N1",
+      "ast_sha256": "d459af7de0f71aeafcd9afc66e4ecd42853acc3b850f60d479b448ae4cf8a8f4",
+      "destination": "applications/workforce-registry/tests/test_interventions.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "class": "InterventionIntegrationTests",
+      "method": "test_takeover_requires_cancel_permission_and_new_round_current_authority",
+      "owner": "DiOS",
+      "ast_sha256": "830118a289a7ea93fb05d424aea38f54950eeb954caa91ea60447f7acf2006d7",
+      "destination": "integrations/non1/workforce-registry/tests/test_interventions.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "class": "InterventionIntegrationTests",
+      "method": "test_running_takeover_waits_for_worker_confirmation_and_fences_old_authority",
+      "owner": "DiOS",
+      "ast_sha256": "ef930432ba96d2fc5839b938e3f76741b53d068b718cd4c113a6eff016eaccee",
+      "destination": "integrations/non1/workforce-registry/tests/test_interventions.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "class": "InterventionIntegrationTests",
+      "method": "test_real_approval_and_revocation_are_linked_without_business_completion",
+      "owner": "DiOS",
+      "ast_sha256": "6e5e86339c49da3bf34468b75ebb043464d600c1f73ef57ec978cfcaf2a5a8d2",
+      "destination": "integrations/non1/workforce-registry/tests/test_interventions.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_state_filters_before_limit_and_counts_same_scope",
+      "owner": "DiOS",
+      "ast_sha256": "0f08ebe50adccbf286f74dd252adce7dab54991eaa87db167caf32217c21a1ea",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_foreign_employee_all_routes_deny_before_upstream",
+      "owner": "DiOS",
+      "ast_sha256": "6dce8e0b112d01582bf3660963b23477c39a43f8ff18f8d898597a57dc92bf45",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_scoped_admin_lifecycle_still_uses_e2ag",
+      "owner": "DiOS",
+      "ast_sha256": "735010dd478c933553c53b35ca064a3b08968a03cace36d14b2b5b6f587aa769",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_members_and_hierarchy_require_source_and_destination_authority",
+      "owner": "DiOS",
+      "ast_sha256": "6ddc5ee1a0800e409c03103791c75a5c5136bd2bb0ea52caa46246c2c267ec2d",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_creation_requires_department_owner_and_allocated_identity",
+      "owner": "DiOS",
+      "ast_sha256": "363156377ec89837f95008b2a1da0c0edda2a839e82ea741ebd776ae607798ce",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_reader_empty_scope_and_both_api_prefixes",
+      "owner": "DiOS",
+      "ast_sha256": "3772ef24c70104bcf5bd9e61f9647e6e86142fc2d99a5c0f55429e538362e029",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "class": "DepartmentAccessTests",
+      "method": "test_invalid_scope_configuration_fails_closed",
+      "owner": "DiOS",
+      "ast_sha256": "fb450199aa4c8c1eab6f24da810b717852b519f48f61cf69f1cec5879689c9c7",
+      "destination": "integrations/non1/workforce-registry/tests/test_department_access.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_preparation.py",
+      "class": "EmployeePreparationTests",
+      "method": "test_preparation_is_durable_idempotent_and_cannot_execute",
+      "owner": "DiOS",
+      "ast_sha256": "5481c8b5789379da1c2533a9608a52d42a7e745212bcb53034bb835958288d77",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_preparation.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_preparation.py",
+      "class": "EmployeePreparationTests",
+      "method": "test_preparation_scope_and_reader_permissions",
+      "owner": "DiOS",
+      "ast_sha256": "58d82ae9ce76813d0628eb81c3f74967f6810cd6e9dfe7a4e144e21e6cc775f0",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_preparation.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_preparation.py",
+      "class": "EmployeePreparationTests",
+      "method": "test_binding_preserves_employee_id_and_requires_trial_e2ag",
+      "owner": "DiOS",
+      "ast_sha256": "92d822b219994fe6ad257ab2d7cf8169428f376d77cd67036f1662d9d8940ffa",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_preparation.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_compensations.py",
+      "class": "CompensationTests",
+      "method": "test_compensation_plan_replay_restart_assignment_and_recursion_fences",
+      "owner": "No.N1",
+      "ast_sha256": "9099d19e52406cc46f71db72668785d7d0646be0a93a547a008fd45dc0ef4010",
+      "destination": "applications/workforce-registry/tests/test_compensations.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_compensations.py",
+      "class": "CompensationTests",
+      "method": "test_unsettled_source_and_wrong_reviewer_cannot_start_compensation",
+      "owner": "No.N1",
+      "ast_sha256": "b65111368f630765f2a089c37d47fc6a38664334317608b79cd62df6d1e2af15",
+      "destination": "applications/workforce-registry/tests/test_compensations.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_compensations.py",
+      "class": "CompensationTests",
+      "method": "test_unknown_effect_partial_observation_and_failed_compensation_stay_open",
+      "owner": "No.N1",
+      "ast_sha256": "94df396374116ee0be88ee7f4cd4aeabd07a15931905af9505a99448e8a86022",
+      "destination": "applications/workforce-registry/tests/test_compensations.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_compensations.py",
+      "class": "CompensationIntegrationTests",
+      "method": "test_compensation_preserves_real_revoked_approval_and_requires_fresh_result_access",
+      "owner": "DiOS",
+      "ast_sha256": "a08a1b9a3bd9804a7e80773d013c90bfb13b2cc277263b1ca2af84e46f6148e1",
+      "destination": "integrations/non1/workforce-registry/tests/test_compensations.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "class": "GroupTests",
+      "method": "test_fixed_children_replay_atomic_failure_and_no_cycles",
+      "owner": "No.N1",
+      "ast_sha256": "58fc56639d8392090ef867018b3434d691ed3e178e32a9d24bda30e3f0475305",
+      "destination": "applications/workforce-registry/tests/test_groups.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "class": "GroupTests",
+      "method": "test_parent_never_dispatches_and_pending_children_never_pass",
+      "owner": "No.N1",
+      "ast_sha256": "2cc36772cafe211411c1c28c2e99a68b0a618ebbcd7120b7b842483f74df14a5",
+      "destination": "applications/workforce-registry/tests/test_groups.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "class": "GroupIntegrationTests",
+      "method": "test_two_roles_require_separate_parent_review_and_live_access",
+      "owner": "DiOS",
+      "ast_sha256": "9288d70ed14b9d3d29974817f9a11f52aa0bbffcb8bed696171a1d7d239a630b",
+      "destination": "integrations/non1/workforce-registry/tests/test_groups.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "class": "GroupIntegrationTests",
+      "method": "test_parent_actor_cannot_self_review_and_split_cannot_expand_e2ag",
+      "owner": "DiOS",
+      "ast_sha256": "8251babd912fc234f6a9997607f806c5fc3966680855df5f95c0648f46eda4c9",
+      "destination": "integrations/non1/workforce-registry/tests/test_groups.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "class": "GroupIntegrationTests",
+      "method": "test_child_rework_is_preserved_and_parent_rejection_does_not_rewrite_children",
+      "owner": "DiOS",
+      "ast_sha256": "eefd9b5c95028cbee40c96b50dc9822ec8455c2fab2d46eb530525bf63baabd7",
+      "destination": "integrations/non1/workforce-registry/tests/test_groups.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "class": "MembershipTests",
+      "method": "test_primary_change_and_removal_keep_one_person_and_history",
+      "owner": "DiOS",
+      "ast_sha256": "327feca28bfbe3eb9fa383b5635a57bd216f79113eb9e53d55c3140b45820dae",
+      "destination": "integrations/non1/workforce-registry/tests/test_memberships.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "class": "MembershipTests",
+      "method": "test_scoped_view_hides_other_affiliations_and_denies_global_edits",
+      "owner": "DiOS",
+      "ast_sha256": "e0c025173f5e7285d29e3eafa81f064766ffad1bcc25feafa61af4dbd312b1da",
+      "destination": "integrations/non1/workforce-registry/tests/test_memberships.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "class": "MembershipTests",
+      "method": "test_secondary_department_blocks_deletion_and_member_restore_checks_all",
+      "owner": "DiOS",
+      "ast_sha256": "6fc990fb7e0fb94ad29d0cfca56da9a6e1f2c4dd8b6e3ec7e976a2e67efea88e",
+      "destination": "integrations/non1/workforce-registry/tests/test_memberships.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "class": "MembershipTests",
+      "method": "test_legacy_migration_and_old_api_preserve_secondary_affiliations",
+      "owner": "DiOS",
+      "ast_sha256": "814fff3206da04b3adf021f1eb4a651e6158680e74ab12b342fd04370b642238",
+      "destination": "integrations/non1/workforce-registry/tests/test_memberships.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "class": "MembershipTests",
+      "method": "test_removal_requires_e2ag_disable_and_never_grants_identity",
+      "owner": "DiOS",
+      "ast_sha256": "95969d4b5670a659679e651d3f72e106b4b940664542e439c29efdd5e932201a",
+      "destination": "integrations/non1/workforce-registry/tests/test_memberships.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_organization_cycles_versions_ownership_and_authorization",
+      "owner": "DiOS",
+      "ast_sha256": "dc57defcc5009f8f1b31be52be7ea4cc4a3058075833dd1565f47ec8ad9ba9fc",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_durable_create_trial_publish_run_and_disable",
+      "owner": "DiOS",
+      "ast_sha256": "06b3255e274a6c3a30730e4efa03dc1cd0e15ef7f7f69b12cc7b8f7ea8927512",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_disable_fences_inflight_work_and_foreign_run_is_rejected",
+      "owner": "DiOS",
+      "ast_sha256": "acb9adda886e1cdd546b4a0a2d0b29bb5a217e9f52df3d6d7e1bb7d13e84d961",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_corrupt_artifact_does_not_publish",
+      "owner": "DiOS",
+      "ast_sha256": "c247c51f095af425b94cda9366d885642a6fdf7fd36954adad23db5c0f8f37df",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_latest_unconfirmed_trial_blocks_publish",
+      "owner": "DiOS",
+      "ast_sha256": "d431c6e5cbb8f4d0695af07d84f844d36f1c688f71c74f63ae435ee2279817bc",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "class": "ManagementTests",
+      "method": "test_versioned_state_projects_real_records_and_retains_authorization",
+      "owner": "DiOS",
+      "ast_sha256": "16c8ac805d6d5c321512bacb820df96d3a944f7d9eb0de77d4f108f6e01c22eb",
+      "destination": "integrations/non1/workforce-registry/tests/test_management.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_templates.py",
+      "class": "TemplateTests",
+      "method": "test_immutable_template_versions_restart_and_employee_snapshots",
+      "owner": "DiOS",
+      "ast_sha256": "ef1b052a9982ae5e0a5cf5ebe506c10514b13e2e8d2ec414d06e45ba6fb6b1f2",
+      "destination": "integrations/non1/workforce-registry/tests/test_templates.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_templates.py",
+      "class": "TemplateTests",
+      "method": "test_new_template_validation_permissions_and_creation",
+      "owner": "DiOS",
+      "ast_sha256": "960ed5fcb1ba1be8810a741733a61c3745d23cb995f606bb1c16375458b1059c",
+      "destination": "integrations/non1/workforce-registry/tests/test_templates.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_templates.py",
+      "class": "TemplateTests",
+      "method": "test_history_keeps_revision_run_attempt_session_artifact_links_and_scope",
+      "owner": "DiOS",
+      "ast_sha256": "73a0cfc5f18fec087920d2666176e6fb8db2b36258377139880859113e1e19d8",
+      "destination": "integrations/non1/workforce-registry/tests/test_templates.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "class": "JobCatalogTests",
+      "method": "test_catalog_version_scope_and_no_authorization_side_effect",
+      "owner": "DiOS",
+      "ast_sha256": "09944695821e52f68f58896ffcb6bcd944bb638f0f3fbbe07fe07e4e8e640812",
+      "destination": "integrations/non1/workforce-registry/tests/test_jobs.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "class": "JobCatalogTests",
+      "method": "test_template_assignment_version_mismatch_and_employee_snapshot",
+      "owner": "DiOS",
+      "ast_sha256": "aa8d03008e0314432f17361f18afb0d332b27c37cb116c0416d7a474bf65fac9",
+      "destination": "integrations/non1/workforce-registry/tests/test_jobs.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "class": "JobCatalogTests",
+      "method": "test_retired_job_rejects_new_assignment_keeps_existing",
+      "owner": "DiOS",
+      "ast_sha256": "4af36a666d17ac198a952e0233d036fcdf57009ba4b5aae3ef90ebcfe0544842",
+      "destination": "integrations/non1/workforce-registry/tests/test_jobs.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "class": "JobCatalogTests",
+      "method": "test_legacy_descriptions_do_not_create_jobs_and_prepare_then_bind",
+      "owner": "DiOS",
+      "ast_sha256": "75ef7bb32e747a1e994bddd83a85cdd84df64ef8c5a023a6c70edfdf7c678438",
+      "destination": "integrations/non1/workforce-registry/tests/test_jobs.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "class": "JobCatalogTests",
+      "method": "test_one_job_five_employees_independent_identities_and_pinned_batch",
+      "owner": "DiOS",
+      "ast_sha256": "383b731240dc35c2099b36e6ffee5b91ea4295e0feabd99318f68ab363d4d9aa",
+      "destination": "integrations/non1/workforce-registry/tests/test_jobs.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkTests",
+      "method": "test_rework_replay_conflict_and_unknown_dispatch_survive_restart",
+      "owner": "No.N1",
+      "ast_sha256": "265feeb64a6c0768d9e1bd922b8aa063abc7c078e1aa1526ce127e92380b6747",
+      "destination": "applications/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkTests",
+      "method": "test_only_returned_work_can_start_new_round",
+      "owner": "No.N1",
+      "ast_sha256": "efdfff89a2184b6800f069d91bb1781a522fba41c9249e6c6af34d54180558e1",
+      "destination": "applications/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkTests",
+      "method": "test_legacy_pending_submission_keeps_first_round_key",
+      "owner": "No.N1",
+      "ast_sha256": "f8ecfd5b096eb420bb804c6ad0d6b09fac124712e569b480b875da1eb657d0e7",
+      "destination": "applications/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkIntegrationTests",
+      "method": "test_two_real_runs_have_separate_authority_and_preserved_decisions",
+      "owner": "DiOS",
+      "ast_sha256": "9c02d65f0316d9e314f05ee147d99c00cabd023e62165ed35eb1ecdf7401ace6",
+      "destination": "integrations/non1/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkIntegrationTests",
+      "method": "test_revoked_review_access_and_disabled_employee_block_rework",
+      "owner": "DiOS",
+      "ast_sha256": "0e97ebaabc8408601f53c50c3687da58e2de9e44fec5a651ccfbb9ba74ee4444",
+      "destination": "integrations/non1/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "class": "ReworkIntegrationTests",
+      "method": "test_new_round_still_rechecks_live_e2ag_at_dispatch",
+      "owner": "DiOS",
+      "ast_sha256": "64b7a2214cd6bd46030d1686bcd80b992637c30b3f739f7c0762d4609f22a20f",
+      "destination": "integrations/non1/workforce-registry/tests/test_rework.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_cli_reads_durable_history_and_utf8_after_writer_exits",
+      "owner": "No.N1",
+      "ast_sha256": "425f91d2f18000b2e39541171ca6edf5cc28da4e642dad823140791bae1f9044",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_template_snapshot_and_history_survive_restart",
+      "owner": "No.N1",
+      "ast_sha256": "d05dbcebcc4f9a9394400bb8ab3669ed698f6f010000eb3604105ca958657683",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_unsupported_requirements_cannot_replace_publication",
+      "owner": "No.N1",
+      "ast_sha256": "7452d4cc14f9269fcc13e52fa250644fb235ee7bd717bc2a3d22b56ca68d6a4b",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_no_e2ag_or_changed_identity_or_profile_rejects",
+      "owner": "No.N1",
+      "ast_sha256": "d17793e682504fbde56304f485f30e31539b83b3cf9f576cf716df902f479ba5",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_lost_submission_receipt_resumes_original_task",
+      "owner": "No.N1",
+      "ast_sha256": "ffe8218c14bad1854542273c10f25a0823362645e0cb19a2803cfdb550aa691f",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_disable_uncertainty_blocks_new_work_then_reconciles",
+      "owner": "No.N1",
+      "ast_sha256": "2406b15e2c3f23ea29f74710d4966a3d0e1992fe0b8b460fd23512796d157154",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_principal_exclusivity_and_optimistic_version",
+      "owner": "No.N1",
+      "ast_sha256": "a3ddb2de49d26ccfed3cbf1ee764f39dc31e2bd277e4063ff4ba9067445ef7d3",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "class": "RegistryTests",
+      "method": "test_changed_runtime_keeps_uncertain_request_and_original_revision",
+      "owner": "No.N1",
+      "ast_sha256": "ca12b011c7a7f978c8ae18980df248ca3380d473a70cf1192364f2b06d61ecef",
+      "destination": "applications/workforce-registry/tests/test_registry.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_no_owner_edit_stop_reactivate_and_archive_preserve_history",
+      "owner": "DiOS",
+      "ast_sha256": "644613d97b8a16100278cde81fa39f1dab33e47e61a2833091fefb3e265812ff",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_lost_stop_and_start_responses_resume_after_app_restart",
+      "owner": "DiOS",
+      "ast_sha256": "01e040cd406bb4167befa9e259c5acaed726388929ce208787e148c0ea753a70",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_preparation_delete_restore_and_reader_denial",
+      "owner": "DiOS",
+      "ast_sha256": "4c4cd824f49b9eca884e4b4c73e8def3c4bb362cc54001d0e14944663b483e8a",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_old_work_authorization_stays_revoked_after_reactivation",
+      "owner": "DiOS",
+      "ast_sha256": "38ff098557db8d4e1c51336a954801acb03f8c14dd08184c692e11b3ae5284cb",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_failed_reactivation_revokes_execution_again",
+      "owner": "DiOS",
+      "ast_sha256": "0bacd95d7217a171003a60a345835754e033487cb4ceae5ab7a596fb4dc1dc15",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_scope_denies_lifecycle_and_account_reactivation",
+      "owner": "DiOS",
+      "ast_sha256": "c3ed5474326add1b3d892d945f6fc2c97926e3a445cc88b4a677e462ff9c6c54",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "class": "EmployeeLifecycleTests",
+      "method": "test_batch_partial_failure_retries_identity_without_duplicates",
+      "owner": "DiOS",
+      "ast_sha256": "f305dd49fa60302d8dd7e36bb14e20495670977f601a32c2f74781a5889c35ab",
+      "destination": "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_runtime_integration.py",
+      "class": "RuntimeIntegrationTests",
+      "method": "test_run_result_isolation_and_history_survive_app_restart",
+      "owner": "DiOS",
+      "ast_sha256": "ae531512d0dc40765f39b69c45ff957b83215d47ffe05ed9e229bba783ba48db",
+      "destination": "integrations/non1/workforce-registry/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_runtime_integration.py",
+      "class": "RuntimeIntegrationTests",
+      "method": "test_disable_admin_sdk_revokes_claimed_work_and_preserves_identity",
+      "owner": "DiOS",
+      "ast_sha256": "185f7d473850a8fc99e6372ecb7b0ee9c6cf7da70a1b82474512cb02a5b73cc1",
+      "destination": "integrations/non1/workforce-registry/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_runtime_integration.py",
+      "class": "RuntimeIntegrationTests",
+      "method": "test_profile_precondition_rejects_drift_before_durable_admission",
+      "owner": "DiOS",
+      "ast_sha256": "c90ff3d8cc93416c1d1120e25775f987979c195060c3cb69ae2771eadc040ebe",
+      "destination": "integrations/non1/workforce-registry/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_deterministic_union_and_noop_after_publish",
+      "owner": "No.N1",
+      "ast_sha256": "4eab616c8e448a7a8e4170961dcdca9ceaf420f4f901d529ce752d8393ef888e",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_disabled_and_deleted_user_clear_profile_authority",
+      "owner": "No.N1",
+      "ast_sha256": "dee53191da84a2888de564fcbf70032389982cc846c5502e1f87f9dfb5a171d4",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_group_id_not_display_name_or_user_claim_controls_access",
+      "owner": "No.N1",
+      "ast_sha256": "962a61205e7f4170e2ff89b4eebc7b5dd116eb2478729f80aa091480cbd3c904",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_partial_stale_wrong_source_or_future_snapshots_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "e9c36032a4ad9788a0f5c7591c9509f6570091cefa9048dd9a1452dce1410507",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_duplicate_unknown_and_nested_members_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "507c2a648eb75714f3031d9844adbaf73bc638b753d05dae9ba39bf8ad8b7ab4",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_policy_namespace_credentials_and_duplicate_owner_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "9f952165dc93dbd76b1eed60d43874b5f41dcd6f5d7b36620926df7ddd999dc8",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_invalid_grants_fail_without_partial_plan",
+      "owner": "No.N1",
+      "ast_sha256": "d9458aa8a729cff6bc04ae56734a7b8b705afc9054d2251dc75c5b1094550751",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_duplicate_json_and_oversized_input_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "38ddb53484594091b22e5e0e0e12d45170b78cde2401c7b4347ddd13fcd9cec0",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "class": "MappingTests",
+      "method": "test_role_removal_preserves_other_roles_and_input",
+      "owner": "No.N1",
+      "ast_sha256": "c10adeb072a451b2a30c2813f3da2dfe4b4a4ab5d06b2d5e0b6952c13d8a71d7",
+      "destination": "applications/directory-bridge/tests/test_mapping.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_conditional_reads_noop_and_private_minimal_cache",
+      "owner": "No.N1",
+      "ast_sha256": "cdc62edd5b177f5df93dcd0d88357209e3d16468cd924880ee11c5cab04d69d6",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_deactivation_removal_deletion_and_reenable",
+      "owner": "No.N1",
+      "ast_sha256": "8e11cf6e0a9e781b0c617d9a4a397dbf75dd13483d9c9e20df224d56807fe923",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_outage_and_rate_limit_preserve_checkpoint_then_resume",
+      "owner": "No.N1",
+      "ast_sha256": "efaa97071767144896cc7b0befa520ac7b80b74a00f4c3135e2c9f3f79a7256d",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_lost_receipt_restart_replays_same_expected_revision",
+      "owner": "No.N1",
+      "ast_sha256": "38bdd2471cde92714c6919a712ec72a5f6a71d7185583caf9b6f5e81904d4ecb",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_pending_grant_not_replayed_after_directory_revocation",
+      "owner": "No.N1",
+      "ast_sha256": "95807b4d6c11cf1344d1d2e9ef1b89cef349ebbe007e824870f896eb7fa735eb",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_default_missing_rejects_and_partial_read_never_publishes",
+      "owner": "No.N1",
+      "ast_sha256": "53b1a3cd52bb84186b6980478a037cf3ed4ba99823fd87ccdeeb366920265aba",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_missing_group_members_and_nested_groups_are_errors",
+      "owner": "No.N1",
+      "ast_sha256": "4f87009988fc6cce43719bbdcd09750c4d0785130c32ae50fa535718a35890aa",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_duplicate_trigger_and_inherited_owner_lock",
+      "owner": "No.N1",
+      "ast_sha256": "0b682e9e4f25f17ddc202ad37b0c2aca5c5dc15b8ed9eafa08317962e03d47b6",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_auth_failure_and_redirect_do_not_clear_permissions",
+      "owner": "No.N1",
+      "ast_sha256": "6614bcc4b4ac566c869da4ae887db4404602bc535866c5fe4d9702224dd16dc8",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_namespace_and_expired_observation_reject",
+      "owner": "No.N1",
+      "ast_sha256": "80f56f77925da5dc0d0e1a96664c3f6313c79889b8040c4b808df54be3048e1f",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_total_timeout_invalid_304_and_unconfirmed_deletion",
+      "owner": "No.N1",
+      "ast_sha256": "2451c400f2576e03668daa03963bb180c215623e01e9a9a229e6cdbe7ada1fcd",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "class": "SyncTests",
+      "method": "test_runtime_command_retains_lock_after_parent_releases_it",
+      "owner": "No.N1",
+      "ast_sha256": "aac9c57963ea5235651f5a93c7c8aa4c2e0ec7a90f0857421b59d18165c2b8bf",
+      "destination": "applications/directory-bridge/tests/test_sync.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_two_departments_api_and_artifact_isolation",
+      "owner": "DiOS",
+      "ast_sha256": "8d4d04dd89bf5e7a5d27695a79d2dbdd4dee209ac38163de88030b257a974872",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_disable_replay_reenable_fences_old_execution_and_result",
+      "owner": "DiOS",
+      "ast_sha256": "5d7bc7b00a8235c6b907f3b40fa4bba832fd06e9eb49bae3543996ca137ae50c",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_group_removal_blocks_new_and_queued_tasks",
+      "owner": "DiOS",
+      "ast_sha256": "46a461132b6ce1e80bb03fc7ccfa3042dbe7b91830adec54b8c5a4cf035a86f8",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_stale_patch_cannot_restore_permissions",
+      "owner": "DiOS",
+      "ast_sha256": "f66f336f2b327a1ed71f5199c2b7c8cff8099e9a70fc6d152f69fa1970059688",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_projection_cli_has_no_credentials_and_rejects_wrong_scope",
+      "owner": "DiOS",
+      "ast_sha256": "3b2d049b0861a23f65ed0de768f2f4bfa31b30f0295c6dd32daf9b68f7cc8d2c",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "class": "DirectoryBridgeTests",
+      "method": "test_online_directory_cli_deactivation_reenable_and_e2ag_fencing",
+      "owner": "DiOS",
+      "ast_sha256": "65327e27fa02c4193f403a239cb70092553b1ee9026a21809e980497deade5ff",
+      "destination": "integrations/non1/directory-bridge/tests/test_runtime_integration.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_paginated_preview_confirm_history_and_idempotent_restart",
+      "owner": "No.N1",
+      "ast_sha256": "dc445860f7b09a7aa2fb4e55dc1248b99c15ee4d51ec1fa4d62f8a9f7f1d57ae",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_source_owned_fields_block_local_edits_and_deletion",
+      "owner": "No.N1",
+      "ast_sha256": "04c92306de7b0551662501313b657efa6e53bcaf3f7927e04b2feafb7a8c1b5e",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_stop_restore_bound_operator_and_preserve_member_identity",
+      "owner": "No.N1",
+      "ast_sha256": "b95faaa79d8d789d868075e35b395d928d21c38c8bea4e5a34695ec0f97de3a4",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_partial_duplicate_unknown_members_and_nested_groups_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "373d99f37e83702430db3487cda2e6ba8057eb248e5edfcae75744e234b8aa59",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_missing_record_and_older_version_do_not_remove_or_overwrite",
+      "owner": "No.N1",
+      "ast_sha256": "ecd02fd0243666e30951e263505e1bc6e3ce7aaf3d6f79af62dbf480218e793b",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_preview_rechecks_source_configuration_local_state_expiry_and_latest",
+      "owner": "No.N1",
+      "ast_sha256": "cdec30f869f37e9659c2418931be934c17d39a873d0227c0804527664a713066",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_network_limit_retry_and_endpoint_identity",
+      "owner": "No.N1",
+      "ast_sha256": "ee8815b9e3f00e1b932c4b1d138a9b529fd13d32de7b15aebd8f327e2eb6919f",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_scope_and_conflicting_department_mapping",
+      "owner": "No.N1",
+      "ast_sha256": "0c1b39baa2531b48d249b979011114e54ecbd3fc4cb653e0b899a0493068e20c",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_atomic_failure_and_same_plan_retry",
+      "owner": "No.N1",
+      "ast_sha256": "4505267cec30463c9e8ce425822342f5b5007c091df3f0aebc2819595f012043",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_movement_and_department_parent_mapping_keep_local_ids",
+      "owner": "No.N1",
+      "ast_sha256": "27927266296ffc559bc119b422118329c63fe45a8e79f5ee2a319327cdc94453",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_source_drift_invalid_shapes_and_explicit_empty_group",
+      "owner": "No.N1",
+      "ast_sha256": "fde22d6af2c3aee98d7c17af7df546c50aba7dffdfcdbb714aa270d4cc41f6f8",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_directory.py",
+      "class": "DirectoryTests",
+      "method": "test_invalid_mapping_and_preview_access_are_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "5447a529260354b83d38fac08df872d3a04f076a970c38541c95be862c7802de",
+      "destination": "applications/workforce-registry/tests/test_directory.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_login_cookie_permissions_csrf_logout_and_replay",
+      "owner": "No.N1",
+      "ast_sha256": "3f9adb6e784e48c0bb333d3c3d8cd5cc974029888e79f6985b095e4518a89d32",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_state_is_bound_to_browser_and_single_use",
+      "owner": "No.N1",
+      "ast_sha256": "87c6f3ca69e9f1278c9badbe4ac21251208eb6837c8816f31aabd80d7587a786",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_claim_validation_and_signature_reject",
+      "owner": "No.N1",
+      "ast_sha256": "70cf7dd27403c724328c161e5d312a751fc336d337a58dc70403873a283459cf",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_unknown_subject_not_username_mapping",
+      "owner": "No.N1",
+      "ast_sha256": "c8d0b9bb3b8ef7994ddc04e20c15dc7af82733d18acf95d4a24c505d6cb10ee4",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_explicit_private_development_origin",
+      "owner": "No.N1",
+      "ast_sha256": "5c25ba93249950df2492294e27af550af45a884d2bec99d7771490bfa4fd79c9",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_standard_reauthentication_prompt",
+      "owner": "No.N1",
+      "ast_sha256": "a216275b2effb46381547fefedb2ef55dd8b38a8112b64435094d2b4f793a6e9",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_revocation_outage_and_userinfo_subject_mismatch",
+      "owner": "No.N1",
+      "ast_sha256": "31114ca4f67a3108f6f82c195d0472eb202961b84c1983ba8a120693c5b6aca5",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_restart_expiry_and_local_operator_disable",
+      "owner": "No.N1",
+      "ast_sha256": "0f87a2331249432e5305681bbd5ab78ab2b394e682d1c3b499332703ade75f71",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_reader_and_department_scope_unchanged",
+      "owner": "No.N1",
+      "ast_sha256": "81480cd5c8dd25b187c597031f16bbe173352adf188165371365cf87b306a3f2",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_login.py",
+      "class": "OIDCLoginTests",
+      "method": "test_metadata_issuer_redirect_and_legacy_token",
+      "owner": "No.N1",
+      "ast_sha256": "bcc6faef950202c02027dc3744b5ce332872b1ba1795562fb15634ca36e10860",
+      "destination": "applications/workforce-registry/tests/test_oidc_login.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_refresh_rotation_and_parallel_requests_across_app_instances",
+      "owner": "No.N1",
+      "ast_sha256": "c3a976da46f7bca7c2c95e12f5b8b7fca4677245514d2ec2e53b2000febd7248",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_idle_activity_csrf_polling_and_absolute_expiry",
+      "owner": "No.N1",
+      "ast_sha256": "7c436cd93e9eed1600b1e70b9eb8c31637fe3398c595a58b961af7c014292361",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_refresh_outage_recovery_invalid_grant_and_permission_change",
+      "owner": "No.N1",
+      "ast_sha256": "e76018a04ba252bacc4714253c8eb5b3eedaca72171b6cbf6d2446991d4eba97",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_logout_revokes_latest_rotation_and_prevents_resurrection",
+      "owner": "No.N1",
+      "ast_sha256": "66ddc6ab79a704c69a030dc2250dcc4dd49dc94b7265544f9e78f165956b1d17",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_local_logout_during_provider_outage",
+      "owner": "No.N1",
+      "ast_sha256": "7355624a0507c1bd25f74260e8b3bdc36036a221d5cecf7e757a91a0e87f4f95",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_optional_refresh_token_preserved_and_changed_subject_rejected",
+      "owner": "No.N1",
+      "ast_sha256": "8c79ae52a2652b498cf517218c40d996f534d34279fe4cab2147d4347b1307cb",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_rotated_token_survives_userinfo_outage",
+      "owner": "No.N1",
+      "ast_sha256": "3551b9216b891820947a16837b13c4df71ce1a5d3c38a61407722d5ea95495f1",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_oidc_renewal.py",
+      "class": "RenewalTests",
+      "method": "test_legacy_short_session_configuration",
+      "owner": "No.N1",
+      "ast_sha256": "2b8a6f58fcc657ee54652632370bd87c19acdbbe2994e78639b38b34fee4d34b",
+      "destination": "applications/workforce-registry/tests/test_oidc_renewal.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_setup.py",
+      "class": "OrganizationSetupTests",
+      "method": "test_empty_install_requires_admin_setup_before_use",
+      "owner": "No.N1",
+      "ast_sha256": "edefb3dcddf0e660f99fc0cb2813a1831988af4fa558d6475d32cd20b97f299d",
+      "destination": "applications/workforce-registry/tests/test_organization_setup.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_setup.py",
+      "class": "OrganizationSetupTests",
+      "method": "test_singleton_repeated_setup_conflict_rename_restart_keeps_identity",
+      "owner": "No.N1",
+      "ast_sha256": "f3094559291e26f61c278d61a9b205147db3fbc1e08de13d7fc379fada74ea25",
+      "destination": "applications/workforce-registry/tests/test_organization_setup.py"
+    },
+    {
+      "source": "applications/workforce-registry/tests/test_organization_setup.py",
+      "class": "OrganizationSetupTests",
+      "method": "test_legacy_config_imports_once_preserves_data_and_audit",
+      "owner": "No.N1",
+      "ast_sha256": "47b7b8e1d90acf1a83ee213566f76c9ef5d09b1a188c25288a49806b3494b4e5",
+      "destination": "applications/workforce-registry/tests/test_organization_setup.py"
+    }
+  ],
+  "file_sources": {
+    "integrations/non1/workforce-registry/tests/test_organization_lifecycle.py": {
+      "source": "applications/workforce-registry/tests/test_organization_lifecycle.py",
+      "sha256": "d1594851d69146fc7d5dbff0ff5c19acbe24fc15f8d50a1dcd078a7beacbdeab"
+    },
+    "integrations/non1/workforce-registry/tests/test_workitems.py": {
+      "source": "applications/workforce-registry/tests/test_workitems.py",
+      "sha256": "020474217fd271a9e95c35ff074c747517475687cfcbcbc7313393698295135d"
+    },
+    "integrations/non1/workforce-registry/tests/test_takeover_joint.py": {
+      "source": "applications/workforce-registry/tests/test_takeover_joint.py",
+      "sha256": "defe0e0239fc97863fc1d73a939be777d7fb21eede09917ac17c7ce4531cdc43"
+    },
+    "integrations/non1/workforce-registry/tests/test_workitem_joint_native.py": {
+      "source": "applications/workforce-registry/tests/test_workitem_joint_native.py",
+      "sha256": "0ca5982e99028cd5e44f025ce3ecbddd2036cbc0da54d16b67a0df5b4cc04b33"
+    },
+    "integrations/non1/workforce-registry/tests/test_interventions.py": {
+      "source": "applications/workforce-registry/tests/test_interventions.py",
+      "sha256": "28d8e2a83cf73d4b2729647295725c43fc1af2425fc2fee9511a60274711b907"
+    },
+    "integrations/non1/workforce-registry/tests/test_department_access.py": {
+      "source": "applications/workforce-registry/tests/test_department_access.py",
+      "sha256": "6cd55ee0029424ddd818aae6779135d6deae90f13f4a6c38e5c87e1513ca4b1b"
+    },
+    "integrations/non1/workforce-registry/tests/test_employee_preparation.py": {
+      "source": "applications/workforce-registry/tests/test_employee_preparation.py",
+      "sha256": "01d05fb3d5ea68b4a582900357bedc689ec47acdf9d6b28e47bb69195284f6d0"
+    },
+    "integrations/non1/workforce-registry/tests/workitem_native_fixture.py": {
+      "source": "applications/workforce-registry/tests/workitem_native_fixture.py",
+      "sha256": "e1485c8fdbddd704915970a56d75af3bd2e60d2666a867a157888b5ec8f09dbc"
+    },
+    "integrations/non1/workforce-registry/tests/test_compensations.py": {
+      "source": "applications/workforce-registry/tests/test_compensations.py",
+      "sha256": "840ca348936ec93fb9fd9a5e43d9a1913289a662b5dfdbc09283b3c5f50b8e45"
+    },
+    "integrations/non1/workforce-registry/tests/test_groups.py": {
+      "source": "applications/workforce-registry/tests/test_groups.py",
+      "sha256": "9628a5470e1ac5853860d4ee15a7bbfb5923291a3af643c0bf0689d9b70544e2"
+    },
+    "integrations/non1/workforce-registry/tests/test_memberships.py": {
+      "source": "applications/workforce-registry/tests/test_memberships.py",
+      "sha256": "3cc712ae2b82c53dfa14b653c48755ca9941f4e4250dabaf36840da035c02b2b"
+    },
+    "integrations/non1/workforce-registry/tests/test_management.py": {
+      "source": "applications/workforce-registry/tests/test_management.py",
+      "sha256": "a29ae2dad5b03d4c47955e5005abe63337a5bbaf5793343b581781d2c9e26a60"
+    },
+    "integrations/non1/workforce-registry/tests/test_templates.py": {
+      "source": "applications/workforce-registry/tests/test_templates.py",
+      "sha256": "c8a18ff7cc2a009f436472698ee9b40a5b5c637dbe19d7e9e4a40abc6072e0fb"
+    },
+    "integrations/non1/workforce-registry/tests/test_jobs.py": {
+      "source": "applications/workforce-registry/tests/test_jobs.py",
+      "sha256": "022a39d67cce4707103e186fc95113919bf7a2272fed4acae32d6f5ffebc28f6"
+    },
+    "integrations/non1/workforce-registry/tests/test_rework.py": {
+      "source": "applications/workforce-registry/tests/test_rework.py",
+      "sha256": "0ff423b2f4d2af89b507367ad94a4cf7d4f7684964fce51a5c3cbbf03eb51887"
+    },
+    "integrations/non1/workforce-registry/tests/test_registry.py": {
+      "source": "applications/workforce-registry/tests/test_registry.py",
+      "sha256": "2e89a4679ec1e1941cc422b18686ea25916320393fef0fcb8c2dd7fe618ef580"
+    },
+    "integrations/non1/workforce-registry/tests/test_employee_lifecycle.py": {
+      "source": "applications/workforce-registry/tests/test_employee_lifecycle.py",
+      "sha256": "ca39bc1b8e16718dc543647d605ca387fc793844b3ef38de04d7fe5274e63eba"
+    },
+    "integrations/non1/workforce-registry/tests/test_runtime_integration.py": {
+      "source": "applications/workforce-registry/tests/test_runtime_integration.py",
+      "sha256": "cec48051d552ee6a7d2c6f5e18ddaf610ef709f0c0ab8c8ebac2ea84250db416"
+    },
+    "integrations/non1/workforce-registry/tests/principal_admin_fixture.py": {
+      "source": "applications/workforce-registry/tests/principal_admin_fixture.py",
+      "sha256": "144e45cfef9cd00848b08c325a5da52a319729e00c03c9cb5b069649da7e5bf6"
+    },
+    "integrations/non1/directory-bridge/tests/test_mapping.py": {
+      "source": "applications/directory-bridge/tests/test_mapping.py",
+      "sha256": "01f9c84085fb561e8a11f999f48cd369c0e77d89ded013249a69cebd7d0782b4"
+    },
+    "integrations/non1/directory-bridge/tests/test_sync.py": {
+      "source": "applications/directory-bridge/tests/test_sync.py",
+      "sha256": "ddf5c1abedf227ab403dc2651318369c888fa7fc555139d4db6357c3e25d8052"
+    },
+    "integrations/non1/directory-bridge/tests/test_runtime_integration.py": {
+      "source": "applications/directory-bridge/tests/test_runtime_integration.py",
+      "sha256": "54d6d039012cf6909e44f94e976beedf2a0b7b71233f81edb0029ec39541d89a"
+    }
+  },
+  "counts": {
+    "No.N1": 75,
+    "DiOS": 65
+  },
+  "native_checks": [
+    "test_management.NativeManagementTests.check_actual_container_process_session_and_artifact",
+    "test_employee_lifecycle.FiveNativeEmployees.check_five_independent_processes",
+    "test_workitem_joint_native.WorkItemNativeTests (requires explicit image)"
+  ],
+  "existing_dios_suite": {
+    "module": "test_principal_updates",
+    "path": "backend/tests/test_principal_updates.py",
+    "test_methods": 7,
+    "ownership": "DiOS; retained in its existing source path"
+  }
+}
