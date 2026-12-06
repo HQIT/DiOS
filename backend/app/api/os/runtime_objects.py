@@ -1,6 +1,7 @@
 """Object metadata endpoints; native references retain original Run permissions."""
 
 import base64
+import asyncio
 
 from fastapi import Depends
 from fastapi.responses import StreamingResponse
@@ -107,22 +108,41 @@ def register(router, service):
 
     @router.post("/objects/files")
     async def publish_file(body: FileVersion, s=dependency):
-        operator_only(s)
         try:
             data = base64.b64decode(body.content_base64, validate=True)
         except ValueError:
             raise RuntimeErrorCode("INVALID_FILE_ENCODING") from None
         if len(data) > 1024 * 1024:
             raise RuntimeErrorCode("INVALID_FILE_SIZE")
+        grant=None; recheck=None; actor='operator:runtime-api'; key=body.idempotency_key
+        if s.principal is not None:
+            from app.runtime.object_access import subject
+            from app.runtime.store import digest
+            async def recheck():
+                if hasattr(s,"publication_recheck"):await s.publication_recheck()
+                row=await asyncio.to_thread(s.access_row)
+                if len(data)>row.get('object_publication',{}).get('max_bytes',0) or not row.get('object_publication'):
+                    raise RuntimeErrorCode('AUTH_OBJECT_PUBLISH_DENIED')
+            await recheck()
+            identity=subject(s.principal)
+            actor='publisher:'+digest(identity)
+            key='publish:'+digest([identity,body.idempotency_key])
+            row=await asyncio.to_thread(s.access_row)
+            grant={'principal':identity,'actions':['object.download','object.read'],'expires_at':row['expires_at']}
+            if body.object_id is not None:
+                old=await ObjectReader(s).get(reference('file',body.object_id,body.expected_version))
+                if old['created_by']!=actor:raise RuntimeErrorCode('AUTH_OBJECT_PUBLISH_DENIED')
         value = await Objects(s.db, s.scope).publish(
-            s.provider,
+            getattr(s,"file_provider",s.provider),
             [data],
-            body.idempotency_key,
-            "operator:runtime-api",
+            key,
+            actor,
             object_id=body.object_id,
             expected_version=body.expected_version,
             media_type=body.media_type,
+            initial_grant=grant, authorize=recheck,
         )
+        if s.principal is not None:await ObjectReader(s).authorize(value)
         return public(value)
 
     @router.get("/objects/{kind}/{object_id}/versions")
