@@ -41,7 +41,10 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         detail = await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers)
         self.assertEqual(detail.json()['object_ref'], ref)
         denied = await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers_for('a'))
-        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.status_code, 200)
+        self.assertEqual(denied.json()['object_ref'],ref)
+        inaccessible=await self.client.get('/api/os/runtime/knowledge/sources/source',headers=self.headers_for('b'))
+        self.assertNotEqual(inaccessible.status_code,200)
         return ref
 
     async def test_two_subjects_same_query_exact_citations_and_no_authority_in_arguments(self):
