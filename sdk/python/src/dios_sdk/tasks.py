@@ -125,6 +125,11 @@ class TaskClient:
         return value
 
     def publish_file(self, data, *, idempotency_key, object_id=None, expected_version=0, media_type='application/octet-stream'):
+        """Publish up to 1 MiB using an operator or explicitly enabled publisher.
+
+        A scoped publisher receives an exact-version read/download grant only
+        for itself. Reuse the same key on uncertain transport outcomes.
+        """
         import base64
         if not isinstance(data,bytes) or len(data)>1024*1024:raise ValueError('File must be at most 1 MiB of bytes')
         return self._request('/objects/files',method='POST',body={'content_base64':base64.b64encode(data).decode('ascii'),
