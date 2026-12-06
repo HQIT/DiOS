@@ -32,7 +32,7 @@ class RuntimeRoute(APIRoute):
                 if exc.code.startswith('AUTH_'):status=403
                 if exc.code=='AUTH_UNAUTHENTICATED':status=401
                 if exc.code=='AUTH_PROVIDER_UNAVAILABLE':status=503
-                if exc.code=='KNOWLEDGE_PROVIDER_UNAVAILABLE':status=503
+                if exc.code in {'KNOWLEDGE_PROVIDER_UNAVAILABLE','OBJECT_STORAGE_UNAVAILABLE'}:status=503
                 if exc.code=='KNOWLEDGE_QUERY_INTERRUPTED':status=504
                 if exc.code in {'PREVIEW_TOO_LARGE','PREVIEW_NOT_TEXT'}:status=413
                 raise HTTPException(status,detail=exc.code,headers={'Cache-Control':'no-store'}) from None
@@ -97,6 +97,15 @@ async def service(request:Request,_=Depends(operator)):
     async def recheck():
         current=await operator(request)
         if current!=_:raise RuntimeErrorCode('AUTH_PRINCIPAL_REVOKED')
+    async def publication_recheck():
+        # The publication transaction already holds the database boundary.
+        auth=request.headers.get('authorization','')
+        token=auth[7:].strip() if auth.lower().startswith('bearer ') else request.headers.get('x-dios-access-token','')
+        provider=await asyncio.to_thread(value.identity_provider)
+        if provider is None:raise RuntimeErrorCode('AUTH_PROVIDER_UNAVAILABLE')
+        current=await asyncio.to_thread(provider.authenticate,token,value.scope)
+        if current!=_:raise RuntimeErrorCode('AUTH_PRINCIPAL_REVOKED')
+    bound.publication_recheck=publication_recheck
     bound.credential_recheck=recheck
     return bound
 

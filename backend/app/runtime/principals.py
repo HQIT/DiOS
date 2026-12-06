@@ -52,7 +52,7 @@ class FilePrincipals:
                 identifier(source_id);validate_source(source)
             for pid,row in rows.items():
                 identifier(pid)
-                if set(row)-{'subject','actor','scope','enabled','revision','expires_at','tokens','profiles','objects','upstream','source_refs','oauth_identity','principal_management'}:raise ValueError()
+                if set(row)-{'subject','actor','scope','enabled','revision','expires_at','tokens','profiles','objects','upstream','source_refs','oauth_identity','principal_management','object_publication'}:raise ValueError()
                 for k in ('subject','actor','scope'):identifier(row[k])
                 if type(row['enabled']) is not bool or type(row['revision']) is not int or row['revision']<1:raise ValueError()
                 if type(row['expires_at']) not in (int,float) or not math.isfinite(row['expires_at']):raise ValueError()
@@ -99,6 +99,8 @@ class FilePrincipals:
                     identifier(target)
                     if target==pid or target not in rows or rows[target]['scope']!=row['scope']:raise ValueError()
                     if not isinstance(actions,list) or not actions or len(actions)!=len(set(actions)) or not set(actions)<={'principal.read','principal.set_enabled'}:raise ValueError()
+                publication=row.get('object_publication',{})
+                if not isinstance(publication,dict) or publication and (set(publication)!={'max_bytes'} or type(publication['max_bytes']) is not int or not 1<=publication['max_bytes']<=1048576):raise ValueError()
                 objects=row.get('objects',{})
                 if not isinstance(objects,dict) or len(objects)>256:raise ValueError()
                 for rid,actions in objects.items():
