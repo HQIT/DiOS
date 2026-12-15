@@ -1,0 +1,42 @@
+{
+  "fixture": "Loopback service_sample with synthetic events",
+  "request": {
+    "threadId": "thread-one",
+    "runId": "turn-one",
+    "messages": [
+      {
+        "id": "user-one",
+        "role": "user",
+        "content": "Check sample-1."
+      }
+    ],
+    "tools": [],
+    "context": [],
+    "state": {},
+    "forwardedProps": {}
+  },
+  "health": {
+    "status": 200,
+    "body": {
+      "status": "ok"
+    },
+    "managed_health_check": true
+  },
+  "success": {
+    "status": 200,
+    "content_type": "text/event-stream; charset=utf-8",
+    "sse": "data: {\"type\":\"RUN_STARTED\",\"threadId\":\"thread-one\",\"runId\":\"turn-one\"}\n\ndata: {\"type\":\"TEXT_MESSAGE_START\",\"messageId\":\"reply-one\",\"role\":\"assistant\"}\n\ndata: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"messageId\":\"reply-one\",\"delta\":\"sample-1\"}\n\ndata: {\"type\":\"TEXT_MESSAGE_CONTENT\",\"messageId\":\"reply-one\",\"delta\":\": OK\"}\n\ndata: {\"type\":\"TEXT_MESSAGE_END\",\"messageId\":\"reply-one\"}\n\ndata: {\"type\":\"RUN_FINISHED\",\"threadId\":\"thread-one\",\"runId\":\"turn-one\"}\n\n"
+  },
+  "invalid": {
+    "payload": {},
+    "status": 400,
+    "body": {
+      "error": "invalid_request"
+    }
+  },
+  "error": {
+    "status": 200,
+    "content_type": "text/event-stream; charset=utf-8",
+    "sse": "data: {\"type\":\"RUN_STARTED\",\"threadId\":\"thread-one\",\"runId\":\"turn-one\"}\n\ndata: {\"type\":\"RUN_ERROR\",\"message\":\"Provider unavailable\"}\n\n"
+  }
+}

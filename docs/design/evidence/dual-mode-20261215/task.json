@@ -1,0 +1,48 @@
+{
+  "success": {
+    "exit_code": 0,
+    "frames": [
+      {
+        "session_id": "session-one",
+        "type": "session"
+      },
+      {
+        "text": "sample-1: OK",
+        "type": "output"
+      },
+      {
+        "kind": "acp_prompt",
+        "quality": "reported",
+        "sequence": 1,
+        "session_id": "session-one",
+        "type": "usage",
+        "values": {
+          "inputTokens": 10,
+          "outputTokens": 4,
+          "totalTokens": 14
+        }
+      },
+      {
+        "result": {
+          "evidence": [
+            "fixture:sample-1"
+          ],
+          "summary": "sample-1: OK"
+        },
+        "session_id": "session-one",
+        "type": "result"
+      }
+    ],
+    "bridge_complete": true
+  },
+  "invalid": {
+    "exit_code": 1,
+    "frames": [
+      {
+        "code": "RESULT_FORMAT_INVALID",
+        "type": "error"
+      }
+    ],
+    "bridge_error": "RESULT_FORMAT_INVALID"
+  }
+}
