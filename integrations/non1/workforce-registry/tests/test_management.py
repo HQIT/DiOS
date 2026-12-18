@@ -124,11 +124,17 @@ class ManagementTests(unittest.IsolatedAsyncioTestCase):
     async def test_latest_unconfirmed_trial_blocks_publish(self):
         e,_,_,_=await self.employee();await self.trial(e);await self.finish()
         from unittest.mock import patch
-        with patch.object(RuntimeAPI,'submit',side_effect=TimeoutError):
+        submitted=[]
+        submit=RuntimeAPI.submit
+        async def lose_receipt(client,**request):
+            response=await submit(client,**request)
+            submitted.append(response['id'])
+            raise TimeoutError
+        with patch.object(RuntimeAPI,'submit',lose_receipt):
             await self.request('/employees/'+e['id']+'/trial',dict(work_type='review',sample='first-item',goal='review',key='second'),expected=503)
         await self.request('/employees/'+e['id']+'/publish',dict(expected_version=1),expected=409)
         run=await self.trial(e,'second');await self.finish()
-        self.assertTrue(run['run_id'])
+        self.assertEqual(submitted,[run['run_id']])
         self.assertEqual((await self.request('/employees/'+e['id']+'/publish',dict(expected_version=1)))['state'],'active')
 
     async def test_versioned_state_projects_real_records_and_retains_authorization(self):
