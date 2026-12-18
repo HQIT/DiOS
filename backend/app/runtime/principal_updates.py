@@ -63,7 +63,7 @@ def publish(staged, target):
         os.close(fd)
 
 
-async def update(store, catalog, principal, expected_revision, changes):
+async def update(store, catalog, principal, expected_revision, changes, *, authorize=None, administration=None):
     if (
         type(expected_revision) is not int
         or expected_revision < 1
@@ -110,9 +110,18 @@ async def update(store, catalog, principal, expected_revision, changes):
         )
         staged = stage(path, replacement)
         async with store.db.transaction(store.scope) as c:
+            if authorize:await authorize()
             # Scope serialization shares the dispatch/revoke ordering boundary.
             if FilePrincipals(path).document() != document:
                 raise RuntimeErrorCode("VERSION_CONFLICT")
+            if administration:
+                from .principal_admin_schema import require,receipts
+                await require(c)
+                old_receipt=(await c.execute(select(receipts).where(receipts.c.scope==store.scope,receipts.c.actor==administration['actor'],receipts.c.key==administration['key']))).mappings().first()
+                if old_receipt:
+                    if old_receipt['request_digest']!=administration['request_digest']:raise RuntimeErrorCode('IDEMPOTENCY_CONFLICT')
+                    if old['revision']!=old_receipt['response']['revision'] or old['enabled']!=old_receipt['response']['enabled']:raise RuntimeErrorCode('VERSION_CONFLICT')
+                    return old_receipt['response']
             direct_runs = (
                 (
                     await c.execute(
@@ -220,14 +229,18 @@ async def update(store, catalog, principal, expected_revision, changes):
                 except asyncio.CancelledError:
                     await task
                     raise
-        return {
-            "principal_id": principal,
-            "revision": expected_revision + 1,
-            "already_published": replay,
-            "revoked_delegations": len(affected_links),
-            "direct_work_revoked": revoked.rowcount,
-            "enabled": replacement["principals"][principal]["enabled"],
-        }
+            receipt = {
+                "principal_id": principal,
+                "revision": expected_revision + 1,
+                "already_published": replay,
+                "revoked_delegations": len(affected_links),
+                "direct_work_revoked": revoked.rowcount,
+                "enabled": replacement["principals"][principal]["enabled"],
+            }
+            if administration:
+                receipt.update(issuer=document['issuer'],scope=store.scope)
+                await c.execute(receipts.insert().values(scope=store.scope,**administration,response=receipt,created_at=now))
+        return receipt
     finally:
         if staged is not None:
             staged.unlink(missing_ok=True)

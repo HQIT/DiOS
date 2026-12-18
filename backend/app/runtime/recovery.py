@@ -48,6 +48,7 @@ from .knowledge_schema import metadata as knowledge_metadata, CHECKSUM as KNOWLE
 from .package_registry_schema import metadata as package_registry_metadata, CHECKSUM as PACKAGE_REGISTRY_CHECKSUM, GUARDS as PACKAGE_REGISTRY_GUARDS
 from .package_admission_schema import metadata as package_admission_metadata, CHECKSUM as PACKAGE_ADMISSION_CHECKSUM, GUARDS as PACKAGE_ADMISSION_GUARDS
 from .studio_release_schema import metadata as studio_metadata, CHECKSUM as STUDIO_CHECKSUM, GUARDS as STUDIO_GUARDS
+from .principal_admin_schema import metadata as principal_admin_metadata, CHECKSUM as PRINCIPAL_ADMIN_CHECKSUM
 from .technical_release_schema import metadata as technical_metadata, CHECKSUM as TECHNICAL_CHECKSUM, GUARDS as TECHNICAL_GUARDS
 
 
@@ -133,7 +134,8 @@ def _database_info(path):
             ('runtime_package_registry_schema',package_registry_metadata,PACKAGE_REGISTRY_CHECKSUM),
             ('runtime_outcome_schema',outcome_metadata,OUTCOME_CHECKSUM),
             ('runtime_studio_release_schema',studio_metadata,STUDIO_CHECKSUM),
-            ('runtime_technical_release_schema',technical_metadata,TECHNICAL_CHECKSUM)]
+            ('runtime_technical_release_schema',technical_metadata,TECHNICAL_CHECKSUM),
+            ('runtime_principal_admin_schema',principal_admin_metadata,PRINCIPAL_ADMIN_CHECKSUM)]
         known=set().union(*(set(m.tables) for _,m,_ in components))
         if any(t.startswith('runtime_') and t not in known for t in tables):
             raise RuntimeErrorCode('BACKUP_SCHEMA_INCOMPATIBLE')

@@ -469,3 +469,6 @@ register_consumption(router, service)
 
 from .runtime_knowledge import register as register_knowledge
 register_knowledge(router, service)
+
+from .runtime_principals import register as register_principals
+register_principals(router, service)
