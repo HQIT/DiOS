@@ -133,7 +133,7 @@ def register(router, service):
                 old=await ObjectReader(s).get(reference('file',body.object_id,body.expected_version))
                 if old['created_by']!=actor:raise RuntimeErrorCode('AUTH_OBJECT_PUBLISH_DENIED')
         value = await Objects(s.db, s.scope).publish(
-            s.provider,
+            getattr(s,"file_provider",s.provider),
             [data],
             key,
             actor,

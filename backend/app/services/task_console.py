@@ -44,6 +44,8 @@ class TaskConsole:
         self.store = RuntimeStore(db,scope)
         self.profiles_dir = Path(profiles_dir)
         self.provider = LocalArtifacts(Path(artifacts_root))
+        from app.runtime.s3_artifacts import file_provider
+        self.file_provider=file_provider(self.provider)
         from app.runtime.storage_lease import bind_storage
         bind_storage(self.provider,db)
 
