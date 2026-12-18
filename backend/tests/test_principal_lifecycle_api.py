@@ -79,6 +79,21 @@ class PrincipalLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await c.execute(select(work.c.state))).scalar_one(),'revoked')
             self.assertEqual(len((await c.execute(select(receipts))).all()),1)
 
+    async def test_interrupted_enable_retries_without_advancing_revision(self):
+        await self.put()
+        body=self.body(enabled=True,expected_revision=2,idempotency_key='enable-a')
+        def interrupted(*args):publish(*args);raise OSError('commit interruption fixture')
+        with patch('app.runtime.principal_updates.publish',side_effect=interrupted):
+            await self.put(body,expected=503)
+        identity=await self.client.get('/api/os/runtime/identity',headers=self.headers_for('a'))
+        self.assertEqual(identity.status_code,200)
+        receipt=await self.put(body)
+        self.assertTrue(receipt['already_published'])
+        self.assertEqual(receipt['revision'],3)
+        self.assertEqual(await self.put(body),receipt)
+        async with self.console.db.read('one') as c:
+            self.assertEqual(len((await c.execute(select(receipts))).all()),2)
+
     async def test_manager_revoked_at_transaction_boundary_cannot_write(self):
         import app.api.os.runtime_principals as api
         original=api.authorize;calls=0

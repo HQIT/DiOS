@@ -78,6 +78,19 @@ class ClientTests(unittest.TestCase):
             with self.assertRaises(TransportError) as caught:self.client.submit('p','i','g',idempotency_key='same')
         self.assertTrue(caught.exception.ambiguous);self.assertEqual(caught.exception.idempotency_key,'same')
         self.assertNotIn('private-token',str(caught.exception))
+    def test_principal_write_unavailable_preserves_retry_key(self):
+        contract={'interfaces':{'principal-lifecycle':'1.0'}}
+        with patch.object(self.client,'runtime_contract',return_value=contract):
+            for status in (503,409):
+                self.status=status
+                with self.assertRaises(ApiError) as caught:
+                    self.client.set_principal_enabled('worker',True,expected_revision=2,
+                        expected_scope='one',expected_issuer='issuer',idempotency_key='enable-one')
+                error=caught.exception
+                self.assertEqual(error.status,status)
+                self.assertEqual(getattr(error,'ambiguous',False),status==503)
+                if status==503:self.assertEqual(error.idempotency_key,'enable-one')
+
     def test_principal_lifecycle_contract_and_ambiguous_retry(self):
         from dios_sdk import ContractMismatch
         args=dict(expected_revision=3,expected_scope='one',expected_issuer='issuer',idempotency_key='stop-one')

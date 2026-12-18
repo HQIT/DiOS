@@ -180,9 +180,16 @@ class TaskClient:
             raise ValueError('Expected boolean enabled and positive revision')
         contract=self.runtime_contract()
         if contract.get('interfaces',{}).get('principal-lifecycle')!='1.0':raise ContractMismatch()
-        return self._request('/principals/'+quote(principal_id,safe='')+'/enabled',method='PUT',body=dict(
-            enabled=enabled,expected_revision=expected_revision,expected_scope=expected_scope,
-            expected_issuer=expected_issuer,idempotency_key=idempotency_key))
+        try:
+            return self._request('/principals/'+quote(principal_id,safe='')+'/enabled',method='PUT',body=dict(
+                enabled=enabled,expected_revision=expected_revision,expected_scope=expected_scope,
+                expected_issuer=expected_issuer,idempotency_key=idempotency_key))
+        except ApiError as exc:
+            # The catalog can be published before the receipt commits.
+            if exc.status == 503:
+                exc.ambiguous = True
+                exc.idempotency_key = idempotency_key
+            raise
 
     def identity(self): return self._request('/identity')
     def issue_delegation(self, parent_ref, profile_id, actor, permissions, expires_at, *, idempotency_key, parent_run_id=None):
