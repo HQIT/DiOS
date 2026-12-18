@@ -17,6 +17,8 @@ python scripts/qualify_non1_joint.py --suite directory-bridge --output workspace
 
 `--test 模块.类.方法` 选择变更点。`--native-image 已有镜像` 启用原有容器/多进程联合用例；默认不会运行它们。手动 CI 位于 `.github/workflows/non1-joint.yml`，固定 No.N+1 应用包的 Git 修订，不需要 No.N+1 源码目录或私有数据库。
 
+联验安装版本以 requirements.txt 为准，固定到包含工作与审批接口的 No.N+1 #24 合并提交 e211821c。coverage-map.json 的 source_revision 仅标识原测试来源。evidence 中的结果对应原运行环境。
+
 ## 用例所有权
 
 [覆盖映射](coverage-map.json)记录原 No.N+1 提交、原位置、目标位置及测试方法 AST 摘要。140 个原应用测试方法中，75 个业务/协议测试留在 No.N+1，65 个联合测试归 DiOS；迁移校验确认测试方法内容保持一致。原生容器的两个显式 `check_*` 入口和原 DiOS `test_principal_updates` 用例继续保留。
