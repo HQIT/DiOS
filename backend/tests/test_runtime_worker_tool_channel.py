@@ -47,6 +47,17 @@ class WorkerToolChannelTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeErrorCode,'ACP_TOOL_ACTIVITY_UNVERIFIED'):
             await self.channel.handle({'method':'verify_activity','params':{'activity':[{'name':'mcp__dios__search','arguments':{'query':'changed'}}]}})
 
+    async def test_denied_call_cannot_produce_worker_evidence(self):
+        item = await self.request()
+        f = self.fixture
+        await f.gate.decide(f.run['id'], item['id'], item['version'], 'denied', 'fixture-approval')
+        result = await self.channel.handle({'method': 'advance', 'params': {'invocation_id': item['id']}})
+        self.assertEqual(result['state'], 'denied')
+        self.assertEqual(f.transport.calls, [])
+        requirement = {'tool': 'search', 'arguments': {'query': 'evidence'}}
+        with self.assertRaisesRegex(RuntimeErrorCode, 'EVIDENCE_INSUFFICIENT'):
+            await self.channel.handle({'method': 'verify_required', 'params': {'requirements': [requirement]}})
+
     async def test_proxy_permission_does_not_approve_or_execute_action(self):
         result=await self.channel.handle({'method':'permit_proxy','params':{'name':'mcp__dios__search','arguments':{'query':'evidence'}}})
         self.assertTrue(result['forward_to_gate']);self.assertEqual(self.fixture.transport.calls,[])
