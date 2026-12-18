@@ -8,6 +8,9 @@ from pathlib import Path
 from .artifacts import Blob
 from .database import RuntimeErrorCode
 
+def is_s3_file_provider(name):
+    return re.fullmatch(r's3-files-v1:[0-9a-f]{32}', name) is not None
+
 class S3Artifacts:
     def __init__(self, config, *, client=None):
         from botocore.config import Config

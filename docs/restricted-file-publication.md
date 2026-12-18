@@ -28,6 +28,12 @@
 
 对象使用 SHA-256 键和摘要校验，写入后读回验证；读取沿用逐块授权与完整性检查。存储失败明确返回 OBJECT_STORAGE_UNAVAILABLE，不静默切换存储。部署前须在目标服务验证 SigV4 Put/Head/Get。当前不依赖 multipart、原生版本、列表分页或生命周期策略。
 
+## 混合存储的备份和回收
+
+SQLite 快照保留资料版本、授权、存储标识和摘要。清单 `inventory.external` 按作用域列出 `file-storage` 依赖。本地回收只处理本地字节，即使远端文件摘要相同也分别管理。未知存储标识会阻止备份和回收。
+
+恢复时先还原外部对象和相同的存储配置，再用原引用读取并校验资料。快照校验只覆盖数据库与本地文件，解除恢复暂停前还需确认远端对象可读。存储标识不符时拒绝读取。
+
 ## 变更点验证
 
 `PYTHONPATH=.:tests .venv/bin/python -m unittest test_file_publication test_s3_files`（backend 目录）。真实 S3 测试由 `DIOS_TEST_S3_CONFIG` 指定隔离测试桶配置。覆盖未授权、同主体重试、跨主体隔离、大小限制、凭据撤销与 ACL 撤销竞争；S3 内容、损坏和拒绝访问。

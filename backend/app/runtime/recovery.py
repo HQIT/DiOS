@@ -10,6 +10,7 @@ import sqlite3
 import time
 from sqlalchemy.engine import make_url
 
+from .s3_artifacts import is_s3_file_provider
 from .database import Database, RuntimeErrorCode, SCHEMA_CHECKSUM
 from .schema import metadata as base_metadata
 from .child_schema import metadata as child_metadata, CHECKSUM as CHILD_CHECKSUM
@@ -185,8 +186,10 @@ def _database_info(path):
         if 'runtime_object_schema' in tables:
             for scope,oid,version,provider,key,hashed,size in c.execute('SELECT scope,object_id,version,provider,storage_key,digest,size FROM runtime_object_versions'):
                 if (scope,'file',oid,version) in released:continue
-                if provider!=LocalArtifacts.name or not re.fullmatch('[0-9a-f]{64}',key) or key!=hashed or size<0:
+                if not re.fullmatch('[0-9a-f]{64}',key) or key!=hashed or size<0:
                     raise RuntimeErrorCode('BACKUP_ARTIFACT_INVALID')
+                if is_s3_file_provider(provider):continue
+                if provider!=LocalArtifacts.name:raise RuntimeErrorCode('BACKUP_ARTIFACT_PROVIDER_UNSUPPORTED')
                 expected={'sha256':key,'size':size}
                 if key in objects and objects[key]!=expected:raise RuntimeErrorCode('BACKUP_ARTIFACT_INVALID')
                 objects[key]=expected
