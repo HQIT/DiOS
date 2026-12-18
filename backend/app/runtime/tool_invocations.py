@@ -2,6 +2,7 @@
 from .work_policy import policy_matches
 from .principals import admit
 import asyncio
+from contextlib import nullcontext
 import json
 from time import perf_counter
 from uuid import uuid4
@@ -206,6 +207,25 @@ class ToolInvocations:
         if item['expires_at']<=now:raise RuntimeErrorCode('TOOL_AUTHORIZATION_EXPIRED')
         await self._approval_eligible(c,item,reg,now)
 
+    async def recheck_dispatch(self,item,*,delivery=False):
+        """Revalidate a local read against the committed invocation, never caller identity fields."""
+        run_id=item['run_id']
+        current,reg=await self._configuration(run_id,item['tool_id'])
+        async with self.store.db.transaction(self.store.scope) as c:
+            live=await self._row(c,run_id,item['id'])
+            expected='consumed' if reg['approval_required'] else 'not_required'
+            if (live['state']!=('succeeded' if delivery else 'dispatched') or live['version']!=item['version']
+                    or live['tool_id']!=item['tool_id'] or live['approval_state']!=expected
+                    or reg['transport']!='knowledge-local' or live['arguments_digest']!=digest(item['arguments'])):
+                raise RuntimeErrorCode('TOOL_BINDING_CHANGED')
+            await self._recheck(c,live,current,reg,await self.store.db.now(c))
+            if not delivery and live['dispatch_deadline']<=await self.store.db.now(c):
+                raise RuntimeErrorCode('TOOL_AUTHORIZATION_EXPIRED')
+            principal=(await self.store._run(c,run_id))['input'].get('principal')
+            if not principal:
+                raise RuntimeErrorCode('WORK_AUTHORIZATION_REQUIRED')
+            return principal
+
     async def dispatch(self,run_id,call_id,version):
         row=await self.get(run_id,call_id)
         if row['approval_state']=='invalidated':raise RuntimeErrorCode('TOOL_APPROVAL_INVALIDATED')
@@ -232,8 +252,9 @@ class ToolInvocations:
             token=token.strip()
             if not token or '\r' in token or '\n' in token:raise RuntimeErrorCode('SECRET_CONTENT_INVALID')
             headers['Authorization']='Bearer '+token
-        # Initialization has no business tool call. The bound gate runs immediately before tools/call.
-        async with self.transport.open(reg,headers) as channel:
+        # Local reads and external calls share the same committed dispatch and receipt.
+        transport = nullcontext() if reg['transport']=='knowledge-local' else self.transport.open(reg,headers)
+        async with transport as channel:
             # Re-read policies after initialization, before the transaction that commits dispatch.
             current,fresh=await self._configuration(run_id,row['tool_id'])
             if fresh['digest']!=reg['digest']:raise RuntimeErrorCode('TOOL_REGISTRATION_CHANGED')
@@ -268,7 +289,11 @@ class ToolInvocations:
             # The local record must be writable before the external tool is invoked.
             intent=await durable_io(self.receipts.prepare,item,reg)
             async with asyncio.timeout(60):
-                result=await channel.call(reg['name'],item['arguments'],item['id'])
+                if reg['transport']=='knowledge-local':
+                    from app.services.knowledge_tool import search_dispatched
+                    result=await search_dispatched(self,item)
+                else:
+                    result=await channel.call(reg['name'],item['arguments'],item['id'])
             raw=encoded(result)
             if len(raw)>MAX_OUTPUT:raise RuntimeErrorCode('TOOL_RESULT_TOO_LARGE')
             await durable_io(self.receipts.save,intent,raw,complete=True,reason='TOOL_RESPONSE_RECEIVED')

@@ -27,11 +27,17 @@ class FileToolCatalog:
         row=rows.get(tool_id)
         if not isinstance(row,dict) or row.get('enabled') is not True:raise RuntimeErrorCode('TOOL_NOT_AVAILABLE')
         fields={'enabled','transport','url','name','permission','approval_required','input_schema','result_schema','credential_ref','policy_evaluator'}
-        if set(row)-fields or row.get('transport')!='mcp-http':raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
-        if not isinstance(row.get('url'),str):raise RuntimeErrorCode('TOOL_ENDPOINT_INVALID')
-        url=urlsplit(row['url'])
-        if url.scheme not in {'http','https'} or not url.hostname or url.username or url.password or url.fragment or url.query:
-            raise RuntimeErrorCode('TOOL_ENDPOINT_INVALID')
+        if set(row)-fields:raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
+        if row.get('transport')=='knowledge-local':
+            if ('url' in row or 'credential_ref' in row or row.get('name')!='search_scoped'
+                    or not isinstance(row.get('permission'),dict) or row['permission'].get('action')!='knowledge.search'):
+                raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
+        elif row.get('transport')=='mcp-http':
+            if not isinstance(row.get('url'),str):raise RuntimeErrorCode('TOOL_ENDPOINT_INVALID')
+            url=urlsplit(row['url'])
+            if url.scheme not in {'http','https'} or not url.hostname or url.username or url.password or url.fragment or url.query:
+                raise RuntimeErrorCode('TOOL_ENDPOINT_INVALID')
+        else:raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
         identifier(row.get('name'))
         if type(row.get('approval_required')) is not bool:raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
         # Keep unbounded schema references and network retrieval out of this provider.
