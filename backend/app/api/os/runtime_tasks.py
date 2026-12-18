@@ -97,6 +97,15 @@ async def service(request:Request,_=Depends(operator)):
     async def recheck():
         current=await operator(request)
         if current!=_:raise RuntimeErrorCode('AUTH_PRINCIPAL_REVOKED')
+    async def publication_recheck():
+        # The publication transaction already holds the database boundary.
+        auth=request.headers.get('authorization','')
+        token=auth[7:].strip() if auth.lower().startswith('bearer ') else request.headers.get('x-dios-access-token','')
+        provider=await asyncio.to_thread(value.identity_provider)
+        if provider is None:raise RuntimeErrorCode('AUTH_PROVIDER_UNAVAILABLE')
+        current=await asyncio.to_thread(provider.authenticate,token,value.scope)
+        if current!=_:raise RuntimeErrorCode('AUTH_PRINCIPAL_REVOKED')
+    bound.publication_recheck=publication_recheck
     bound.credential_recheck=recheck
     return bound
 
