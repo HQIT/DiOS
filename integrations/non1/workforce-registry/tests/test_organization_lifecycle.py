@@ -53,13 +53,15 @@ class OrganizationLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_owner_and_department_history_references_cannot_be_deleted(self):
         e,d,m,_=await self.employee()
+        headers=self.headers_for('a')
+        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=headers)).status_code,200)
         for kind,row,code in [('members',m,'MEMBER_DELETE_REFERENCED'),('departments',d,'DEPARTMENT_DELETE_REFERENCED')]:
             result=await self.request('/'+kind+'/'+row['id'],dict(expected_version=1),method='DELETE',expected=409)
             self.assertEqual(result['error'],code)
         await self.request('/employees/'+e['id']+'/disable',dict(expected_version=1))
         # Disabled employees retain ownership/history; deleting the owner cannot bypass revocation.
         await self.request('/members/'+m['id'],dict(expected_version=1),method='DELETE',expected=409)
-        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=self.headers_for('a'))).status_code,401)
+        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=headers)).status_code,401)
 
     async def test_delete_restore_and_recycle_bin_obey_role_and_department_scope(self):
         a=await self.request('/departments',dict(name='A'));b=await self.request('/departments',dict(name='B'))

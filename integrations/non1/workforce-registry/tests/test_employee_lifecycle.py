@@ -96,11 +96,13 @@ class EmployeeLifecycleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_reactivation_revokes_execution_again(self):
         e,_=await self.create()
+        headers=self.headers_for('a')
+        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=headers)).status_code,200)
         stopped=await self.request('/employees/'+e['id']+'/disable',dict(expected_version=1))
         with patch.object(RuntimeAPI,'profiles',return_value=[]):
             await self.request('/employees/'+e['id']+'/enable',dict(expected_version=stopped['version']),expected=409)
         self.assertEqual((await self.request('/state'))['employees'][0]['state'],'disabled')
-        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=self.headers_for('a'))).status_code,401)
+        self.assertEqual((await self.client.get('/api/os/runtime/identity',headers=headers)).status_code,401)
 
     async def test_scope_denies_lifecycle_and_account_reactivation(self):
         e,d=await self.create();other=await self.request('/departments',dict(name='Other'))
