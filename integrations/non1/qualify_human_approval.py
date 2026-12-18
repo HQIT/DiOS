@@ -16,6 +16,7 @@ from app.runtime.tool_invocations import ToolInvocations
 from app.runtime.mcp_tool_transport import McpHttpTransport
 from app.runtime.worker_tool_channel import WorkerToolChannel
 from app.runtime.tool_channel_client import ToolChannelClient
+from app.runtime.database import RuntimeErrorCode
 from app.runtime.authorization import WorkAuthorizationContext
 from app.runtime.store import digest
 from dios_workforce.organization import Organization
@@ -109,20 +110,24 @@ async def main(output):
    replay_tool=await tools.request('advance',{'invocation_id':item['id']});assert replay_tool['state']=='succeeded' and len(calls)==1
    report['cases'].append({'name':'human approves, Worker executes MCP once, reply replay safe','result':'PASS','invocation_id':item['id'],'approver':'subject:c'})
    item=await pending('denied');await api('POST',path+'/approvals/'+item['id']+'/decision',body(item,'denied'))
-   try:out=await tools.request('advance',{'invocation_id':item['id']})
-   except Exception as exc:out={'error':str(exc)}
-   assert len(calls)==1 and out.get('state')!='succeeded',out
-   report['cases'].append({'name':'human rejection prevents tool execution','result':'PASS','invocation_id':item['id'],'outcome':out.get('state',out.get('error'))})
+   out=await tools.request('advance',{'invocation_id':item['id']})
+   assert len(calls)==1 and out['state']=='denied',out
+   report['cases'].append({'name':'human rejection prevents tool execution','result':'PASS','invocation_id':item['id'],'outcome':out['state']})
    item=await pending('revoked');await api('POST',path+'/approvals/'+item['id']+'/decision',body(item))
    entries['approvers'][0]['enabled']=False;approvers.write_text(json.dumps(entries))
-   try:out=await tools.request('advance',{'invocation_id':item['id']})
-   except Exception as exc:out={'error':str(exc)}
-   assert len(calls)==1 and out.get('state')!='succeeded',out
+   try:
+    await tools.request('advance',{'invocation_id':item['id']})
+   except RuntimeErrorCode as exc:
+    if exc.code!='APPROVER_FORBIDDEN':raise
+    revoked_code=exc.code
+   else:
+    raise AssertionError('Expected APPROVER_FORBIDDEN after revocation')
+   assert len(calls)==1,calls
    d=await api('POST',path+'/approvals/refresh',dict(expected_version=row['version'],invocation_id=item['id']))
    approved=next(x for x in d['approvals'] if x['id']==item['id'])
    assert approved['approval_state']=='invalidated',approved
    assert d['work_item']['state']=='running' and d['work_item']['decision'] is None
-   report['cases'].append({'name':'revoked human approval blocked by E2AG at execution and observed by No.N+1','result':'PASS','invocation_id':item['id'],'outcome':out.get('state',out.get('error'))})
+   report['cases'].append({'name':'revoked human approval blocked by E2AG at execution and observed by No.N+1','result':'PASS','invocation_id':item['id'],'outcome':revoked_code})
    report.update(result='PASS',tool_executions=len(calls),work_state=d['work_item']['state'],business_confirmation=None,not_qualified=['customer workflow or named business approver','IdP login (unchanged)','native agent/model process (unchanged)'])
  finally:
   if channel:await channel.close()
