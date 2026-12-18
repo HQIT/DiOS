@@ -427,6 +427,8 @@ class ToolInvocations:
         async with self.store.db.read(self.store.scope) as c:
             row=await self._row(c,run_id,call_id);now=await self.store.db.now(c)
             value=self.public(row,now)
+            result=(await c.execute(select(artifacts.c.id).where(artifacts.c.run_id==run_id, artifacts.c.attempt_id==row['attempt_id'], artifacts.c.storage_key==row['result_key']))).first() if row['result_key'] else None
+            value['result_object_ref']={'kind':'artifact','id':result[0],'version':1} if result else None
             events=(await c.execute(select(evidence).where(evidence.c.scope==self.store.scope,evidence.c.invocation_id==call_id)
                 .order_by(evidence.c.created_at.desc(),evidence.c.id).limit(30))).mappings().all()
             value['evidence']=[dict(stage=e['stage'],created_at=e['created_at'],decision=e['decision']) for e in events]
