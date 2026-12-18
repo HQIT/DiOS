@@ -13,6 +13,7 @@ import re
 import sqlite3
 import time
 
+from .s3_artifacts import is_s3_file_provider
 from .database import RuntimeErrorCode
 from .recovery import sqlite_path, _database_info
 from .storage_lease import (
@@ -104,9 +105,11 @@ def inventory(c, root, limit=100000):
     protected = set()
     eligible = {}
     for fact in facts:
-        if fact["provider"] != "local-content-addressed-v1" or not re.fullmatch(
-            "[0-9a-f]{64}", fact["key"]
-        ):
+        if not re.fullmatch("[0-9a-f]{64}", fact["key"]):
+            raise RuntimeErrorCode("COLLECTION_PROVIDER_UNSUPPORTED")
+        if fact["ref"][1] == "file" and is_s3_file_provider(fact["provider"]):
+            continue  # Same digest in a bucket does not reference the local blob.
+        if fact["provider"] != "local-content-addressed-v1":
             raise RuntimeErrorCode("COLLECTION_PROVIDER_UNSUPPORTED")
         ref = tuple(fact["ref"])
         state = states.get(ref)

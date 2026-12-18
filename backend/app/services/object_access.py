@@ -48,11 +48,13 @@ class ObjectReader:
         descriptor = value["descriptor"]
         if not storage:
             raise RuntimeErrorCode("OBJECT_CONTENT_UNAVAILABLE")
-        if storage["provider"] != s.provider.name:
+        provider=getattr(s,"file_provider",s.provider) if value["ref"]["kind"]=="file" else s.provider
+        if storage["provider"]==s.provider.name:provider=s.provider
+        if storage["provider"] != provider.name:
             raise RuntimeErrorCode("ARTIFACT_PROVIDER_UNAVAILABLE")
         await self.authorize(value, "object.read")
         await self.authorize(value, "object.download")
-        stream = iter(s.provider.read(storage["key"]))
+        stream = iter(provider.read(storage["key"]))
         hashed = hashlib.sha256()
         count = 0
         try:

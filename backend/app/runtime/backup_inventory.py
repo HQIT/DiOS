@@ -6,6 +6,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+from .s3_artifacts import is_s3_file_provider
 from .database import RuntimeErrorCode
 from .revisions import hashes
 from .revisions import manifest as revision_manifest
@@ -174,6 +175,12 @@ def inventory(snapshot, budget=lambda: None):
                 "recovery": recovery,
             }
             external[hashlib.sha256(encoded(entry)).hexdigest()] = entry
+
+        if "runtime_object_versions" in tables:
+            for row in db.execute("SELECT DISTINCT scope,provider FROM runtime_object_versions"):
+                budget()
+                if is_s3_file_provider(row["provider"]):
+                    need("file-storage", row["provider"], "restore-and-verify-external-objects", row["scope"])
 
         if "runtime_revisions" in tables:
             for row in db.execute("SELECT * FROM runtime_revisions"):
