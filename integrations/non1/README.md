@@ -1,36 +1,45 @@
-# No.N+1 与 DiOS 联合验证
+# No.N+1 与 DiOS 联合验证归档
 
-本目录由 DiOS 维护真实执行与 E2AG 的白盒联合测试。被测 No.N+1 使用已安装的应用包；DiOS 生产运行不依赖这些应用包，也不加载本目录。
+[DiOS #65](https://github.com/HQIT/DiOS/pull/65) 按断言归属拆分。DiOS 的开发、测试和运行均不要求安装 No.N+1。仅跨系统验证需要隔离环境以及固定版本的应用包。
 
-No.N+1 自主管理业务模型、应用服务和业务单元测试。这里验证公开调用进入 DiOS 后的准入、隔离、撤权、执行、成果接受及恢复行为；测试中的内部状态断言属于 DiOS。客户流程与工作流引擎保持外部。
+| 范围 | 维护与复查入口 |
+| --- | --- |
+| 18 项应用规则 | [No.N1 #38](https://github.com/HQIT/No.N1/pull/38) 的组织生命周期、兼任、员工准备、岗位与模板、批量创建。使用应用已有独立测试入口。 |
+| 47 项联合场景 | 本归档保留目录 6 项、员工及工作 40 项、原生容器 1 项。测试夹具访问内部状态，产品代码只通过公开契约互联。 |
+| Worker 拒绝 | [DiOS #70](https://github.com/HQIT/DiOS/pull/70) 独立验证拒绝后工具未执行且无成功证据。 |
 
-## 运行
+[逐项索引](evidence/ownership-65.tsv) 中的编号、套件、测试选择器和行号用于按变更选跑。No.N1 行号对应 [bf038138](https://github.com/HQIT/No.N1/tree/bf03813852bb4fb99fcbcb767236f3f43a6145e2/applications/workforce-registry/tests)。[历史映射](coverage-map.json) 中的 75/65 和摘要对应[原始测试](https://github.com/HQIT/DiOS/tree/faf0c7fb5fe6741f12dc4fa85a29c3614d18af0f/integrations/non1)，只用于追溯。联验应用包固定在已包含审批接口的 No.N1 657d01f，独立应用用例随后进入 #38。
 
-在 DiOS 仓库的独立测试环境执行：
+## 按场景复查
 
-```sh
-pip install -r backend/requirements.txt ./sdk/python
-pip install -r integrations/non1/requirements.txt
-python scripts/qualify_non1_joint.py --suite workforce-registry --output workspace/non1-workforce
-python scripts/qualify_non1_joint.py --suite directory-bridge --output workspace/non1-directory
+在已检出 DiOS 的 Linux 环境，使用独立临时目录与 Python 3.12。以下命令只提取指定的历史夹具和验证入口。运行基线为 DiOS 集成提交 52271eb6，SDK 0.1.23。
+
+```bash
+set -eo pipefail
+git fetch origin refs/pull/65/head
+archive=$(git rev-parse FETCH_HEAD)
+runtime=52271eb6df9ac279958068665b958a2659589f7e
+git fetch origin "$runtime"
+sandbox=$(mktemp -d)
+git archive "$runtime" backend examples scripts applications/static-review sdk/python | tar -x -C "$sandbox"
+git archive "$archive" integrations/non1 scripts/qualify_non1_joint.py | tar -x -C "$sandbox"
+cd "$sandbox"
+python3.12 -m venv v
+v/bin/python -m pip install -r backend/requirements.txt ./sdk/python
+v/bin/python -m pip install -r integrations/non1/requirements.txt
+# 例：第 40 项，第二次试运行已受理但回执丢失
+v/bin/python scripts/qualify_non1_joint.py --suite workforce-registry --output results/receipt \
+  --test test_management.ManagementTests.test_latest_unconfirmed_trial_blocks_publish
 ```
 
-`--test 模块.类.方法` 选择变更点。`--native-image 已有镜像` 启用原有容器/多进程联合用例；默认不会运行它们。手动 CI 位于 `.github/workflows/non1-joint.yml`，固定 No.N+1 应用包的 Git 修订，不需要 No.N+1 源码目录或私有数据库。
+第 19、49 项用同一身份先取得 HTTP 200，再验证重新启用失败或停用后的 HTTP 401。第 40 项在 DiOS 返回 Run 后模拟丢失响应，未确认时发布返回 409，以原键重试必须取回同一 Run。第 61 项使用 workforce-registry 套件，需额外指定 `--native-image` 和本机已备镜像的 ID。未启用原生用例的普通命令不覆盖该项。
 
-联验安装版本以 requirements.txt 为准，固定到包含工作与审批接口的 No.N+1 #24 合并提交 e211821c。coverage-map.json 的 source_revision 仅标识原测试来源。evidence 中的结果对应原运行环境。
+## 人工审批
 
-## 用例所有权
+`v/bin/python integrations/non1/qualify_human_approval.py --output results/approval.json` 使用临时身份、TCP、Worker Unix 通道及 MCP HTTP。拒绝须取得 `denied`，撤权须取得 `APPROVER_FORBIDDEN` 并观察到 `invalidated`。通信异常中断验证，结果为 FAIL。客户流程、真实企业 IdP 和外部模型不在此验证范围内。
 
-[覆盖映射](coverage-map.json)记录原 No.N+1 提交、原位置、目标位置及测试方法 AST 摘要。140 个原应用测试方法中，75 个业务/协议测试留在 No.N+1，65 个联合测试归 DiOS；迁移校验确认测试方法内容保持一致。原生容器的两个显式 `check_*` 入口和原 DiOS `test_principal_updates` 用例继续保留。
+## 验证结果
 
-为联合验证保留的 Client、输入样例、setUp/tearDown 等帮助代码是本地测试夹具。重复的业务 `test_*` 方法已从这些夹具中移除，业务规则的正式测试在 No.N+1 独立演进。应用包升级需针对变化的接口和相应用例验证，不要求双方领域文件逐字一致。
+[No.N1 独立检查](https://github.com/HQIT/No.N1/actions/runs/50303391716) 通过。单独选跑 18 项应用断言，目录 6 项、员工与工作 40 项、容器 1 项，共 65 项通过，0 跳过。第 19、40、49 项增强后的断言单独通过，计数各一次。容器用例在本机通过 JSONL 和 ACP 进程验证，镜像 ID 为 `sha256:e4fddf4348a9926cdd2882119a3975d9e23176c7d4cddad303483d57595e03f9`。
 
-验证结果分别记录应用测试、DiOS 内部联合验证和独立服务的 API/SDK 联验。测试替身不提供真实 E2AG 生效证明。
-
-本次迁移仅执行受影响的两项真实 E2AG 撤权用例：[员工撤权](evidence/workforce-20261205.json)、[目录停用/重放/再启用](evidence/directory-20261205.json)。其余迁移用例完成加载与方法内容映射检查，未重复运行全套回归。
-
-## 客户应用人工审批接口联验
-
-`qualify_human_approval.py --output result.json` 使用已安装的 No.N+1 包，启动隔离 TCP 服务及真实 Worker Unix 工具通道。复用 FilePrincipals、FileApprovers 与 E2AG，覆盖批准后 MCP 执行一次、重复回复、拒绝、撤权、参数/会话变化和员工身份拒绝。凭据临时生成，客户配置与身份服务保持原状。
-
-[联验结果](evidence/human-approval-api-20261205.json)。No.N+1 PR #24；不执行模型或完整原生 Worker 回归。
+五项审批联验通过，MCP 工具实际执行一次。拒绝返回 `denied`，撤权返回 `APPROVER_FORBIDDEN`。另在拒绝后的 Worker 通道注入连接中断，报告为 FAIL，中断未计为成功。
