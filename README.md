@@ -173,3 +173,7 @@ MIT
 ### No.N1 统一工作入口
 
 No.N1 使用独立根路径站点：工作总览、工作与成果、数字员工、组织与成员共用导航和登录状态。总览及成果列表读取已持久化的员工与 Run 记录，显示观测时间；尚未接通的功能保留明确占位入口。[地址契约与标准依据](https://github.com/HQIT/No.N1/blob/main/docs/design/non1-uri-contract.md) · [独立前端部署](frontend/README.md#non1-独立入口)
+
+### 受控资料发布
+
+上层应用可通过公开 API/SDK 上传资料，以独立执行账户限制发布和读取，复用对象版本、幂等与访问控制。文件上限 1 MiB。[配置与授权契约](docs/restricted-file-publication.md)。
