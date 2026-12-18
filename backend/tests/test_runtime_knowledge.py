@@ -9,6 +9,7 @@ from app.runtime.recovery import backup_sqlite, restore_sqlite
 from app.services.knowledge import ObjectKnowledgeProvider
 from app.services.knowledge_providers import knowledge_provider
 from app.services.task_console import TaskConsole
+from app.services.object_access import ObjectReader
 import test_runtime_object_access as fixtures
 
 
@@ -40,12 +41,44 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()['operation_status'], 'applied')
         detail = await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers)
         self.assertEqual(detail.json()['object_ref'], ref)
-        denied = await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers_for('a'))
-        self.assertEqual(denied.status_code, 200)
-        self.assertEqual(denied.json()['object_ref'],ref)
+        allowed = await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers_for('a'))
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(allowed.json()['object_ref'], ref)
         inaccessible=await self.client.get('/api/os/runtime/knowledge/sources/source',headers=self.headers_for('b'))
-        self.assertNotEqual(inaccessible.status_code,200)
+        self.assertEqual(inaccessible.status_code, 404)
         return ref
+
+    async def detail_after_download_check(self, change):
+        original = ObjectReader.authorize
+        async def checked(reader, value, action='object.read', **kwargs):
+            await original(reader, value, action, **kwargs)
+            if reader.console.principal is not None and action == 'object.download':
+                await change()
+        with patch.object(ObjectReader, 'authorize', checked):
+            return await self.client.get('/api/os/runtime/knowledge/sources/source', headers=self.headers_for('a'))
+
+    async def test_source_expires_during_authorization_by_database_time(self):
+        ref = await self.seeded()
+        expiry = time.time() + 60
+        self.assertEqual((await self.change('source', ref, 1, expires_at=expiry)).status_code, 200)
+        async def expire():
+            self.enterContext(patch.object(self.db, 'now', return_value=expiry))
+        response = await self.detail_after_download_check(expire)
+        self.assertEqual(response.status_code, 404, response.text)
+        self.assertEqual(response.json()['detail'], 'NOT_FOUND')
+
+    async def test_source_replaced_or_removed_during_authorization(self):
+        ref = await self.seeded()
+        async def replace():
+            self.assertEqual((await self.change('source', ref, 1)).status_code, 200)
+        response = await self.detail_after_download_check(replace)
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()['detail'], 'KNOWLEDGE_VIEW_CHANGED')
+        async def remove():
+            self.assertEqual((await self.change('source', revision=2)).status_code, 200)
+        response = await self.detail_after_download_check(remove)
+        self.assertEqual(response.status_code, 404, response.text)
+        self.assertEqual(response.json()['detail'], 'NOT_FOUND')
 
     async def test_two_subjects_same_query_exact_citations_and_no_authority_in_arguments(self):
         ref = await self.seeded()

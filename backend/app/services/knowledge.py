@@ -4,7 +4,6 @@ The source binding index is transactional; content and permissions are read
 through the existing governed object boundary for every query.
 """
 import math
-import time
 from sqlalchemy import select
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.knowledge_schema import sources, receipts, require
@@ -45,16 +44,23 @@ class ObjectKnowledgeProvider:
         return sorted(matches, key=lambda hit: (-hit[0], hit[1]['id']))
 
     async def source(self, source_id):
-        async with self.db.read(self.scope) as c:
-            await require(c)
-            row = (await c.execute(select(sources).where(*self.where(source_id)))).mappings().first()
-        if row is None:
-            raise RuntimeErrorCode('NOT_FOUND')
+        async def current():
+            async with self.db.read(self.scope) as c:
+                await require(c)
+                row = (await c.execute(select(sources).where(*self.where(source_id)))).mappings().first()
+                if row is None:
+                    raise RuntimeErrorCode('NOT_FOUND')
+                if self.console.principal is not None:
+                    if row['state'] != 'active' or (row['expires_at'] is not None and row['expires_at'] <= await self.db.now(c)):
+                        raise RuntimeErrorCode('NOT_FOUND')
+                return row
+
+        row = await current()
         if self.console.principal is not None:
-            if row['state']!='active' or (row['expires_at'] is not None and row['expires_at']<=time.time()):raise RuntimeErrorCode('NOT_FOUND')
-            value=await self.reader.get(row['object_ref'])
-            await self.reader.authorize(value,'object.read')
-            await self.reader.authorize(value,'object.download')
+            value = await self.reader.get(row['object_ref'])
+            await self.reader.authorize(value, 'object.download')
+            if (await current())['revision'] != row['revision']:
+                raise RuntimeErrorCode('KNOWLEDGE_VIEW_CHANGED')
         return {key: value for key, value in row.items() if key != 'scope'}
 
     async def change(self, source_id, body):
