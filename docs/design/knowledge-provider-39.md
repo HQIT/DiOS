@@ -25,7 +25,9 @@ flowchart LR
 
 ## 受管单来源检索
 
-Worker 在既有工具通道内执行 `search_scoped`。操作员在工具目录登记 `transport=knowledge-local`、`name=search_scoped`、`permission.action=knowledge.search`，不配置 URL 或外部凭据。使用 [INPUT_SCHEMA](../../backend/app/services/knowledge_tool.py) 声明参数，按既有目录规则固定实现摘要，在工作权限和 Worker 工具别名中显式授予。配置示例见[派发测试](../../backend/tests/test_runtime_knowledge_tool.py)。
+Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS 派发进程](../../backend/app/runtime/tool_invocations.py) 直接调用内置检索函数，再把片段和出处返回给 Worker。`local` 指函数在派发进程内执行，原件可以存放在远端对象存储。
+
+操作员在工具目录登记 `transport=knowledge-local`、`name=search_scoped`、`permission.action=knowledge.search`，不配置 URL 或外部凭据。使用 [INPUT_SCHEMA](../../backend/app/services/knowledge_tool.py) 声明参数，按既有目录规则固定实现摘要，在工作权限和 Worker 工具别名中显式授予。配置示例见[派发测试](../../backend/tests/test_runtime_knowledge_tool.py)。
 
 只有绑定有效主体的 Run 可以执行。派发、结果封存前和 Worker 取回成功回执时均复核 E2AG。读取原件和交付时核验来源修订、对象版本、读取与下载权限。原生执行产物还要核验 Run 和产物读取权。无主体时拒绝执行，不回退到操作员权限。
 
@@ -42,6 +44,77 @@ Worker 在既有工具通道内执行 `search_scoped`。操作员在工具目录
 成功时工具的 `content[0].text` 包含 `dios.knowledge/v2` JSON。以 `receipt_id`（调用 ID）、`source_id` 和回执内的 `rank` 区分各段。每段保留命中文字及前后各至多 64 个码点，按原文顺序返回 1–20 段。按原件 UTF-8 解码后的 Unicode 码点定位，`selector.start` 从零开始，`end` 不包含在内。直读模式的 `snapshot_id` 为原件 SHA-256 摘要。引用必须同时保留来源修订和精确对象版本。
 
 无命中返回空 `items`。越权、版本变化和执行失效均不能当作无命中。工具结果按原有运行产物策略留存，Worker 取回时的权限复核不改变独立的历史产物访问策略。此工具只支持文本直读，不新增应用 HTTP 接口，也不改变 v1 的既有调用。
+
+## 手动索引任务与受限发布
+
+[知识索引契约 v1](../../contracts/runtime/knowledge-index-v1.json) 定义受管任务的消息与发布条件。当前交付为契约，运行时仍使用文本直读。能力发现尚未声明持久索引，不能将来源绑定的 `applied` 或一次成功的全文查询显示为索引已发布。
+
+### 谁可以发起和发布
+
+在已有受管智能体工作上下文中，用户手动指定来源、精确对象版本和已批准的处理配置版本。DiOS 从可信上下文取得主体、授权范围和 Run，单独判定读取、构建和发布权限。检索权限不授予写入权。客户端只可提交 `submit` 和 `cancel`，按操作 ID 读取 `status`。内部 `publish` 仅由 DiOS 在校验通过后自动发起，禁止注册为面向应用或智能体的工具。
+
+各入口分别校验 [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/json-schema-validation) 对应的 `$defs`。根联合模式只用于离线检查，不能作为提交入口的输入模式。示例中的标识均为占位值。
+
+**提交 submit**
+
+```json
+{
+  "target": {
+    "source_id": "manual", "source_revision": 7,
+    "object_ref": {"kind": "file", "id": "spec", "version": 3},
+    "profile_ref": {"id": "approved-profile", "version": "2"}
+  },
+  "idempotency_key": "request-42"
+}
+```
+
+参考 [AIP-151](https://google.aip.dev/151) 的长任务模式。受理后返回操作状态与查询位置。采用 HTTP 时，[202](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.3) 仅代表受理。操作 ID 在重试中保持稳定，Attempt 随实际执行更新。任务与受理时的目标、授权域和预期活动代次绑定。相同授权域与主体下，同键同参重放返回原操作，同键异参拒绝。不同键重复提交同一在建目标时，只复用有权查看且执行授权一致的操作。
+
+| 状态 | 判定依据 |
+|---|---|
+| queued / awaiting_approval | 已持久受理或正在等待现有 E2AG 审批。批准内容绑定目标和动作。 |
+| building / verifying / publishing | 分别对应隔离构建、完整性与可查询性验证、条件发布。每个阶段关联真实 Attempt。 |
+| cancel_requested / cancelled | 请求取消先阻止后续发布，执行停止或确认未开始后才能标记取消。已发布的操作拒绝迟到的取消。 |
+| result_unknown | 执行或提交结果未确定，按操作及代次对账。单次查询超时仅标记观测过期，保留最近状态，不重派。 |
+| failed / published | 失败保留阶段和原因。发布成功必须有回执。历史回执仅证明当时已发布，当前可用性仍检查目标、活动代次和权限。 |
+
+**取消 cancel** 使用操作版本作并发检查。以下请求与发布示例竞争同一版本，最多一个可以提交。
+
+```json
+{"operation_id": "op-42", "expected_version": 5}
+```
+
+**受限发布 publish** 由服务端组装。首次发布的预期代次为 null，重建时须与受理时记录的代次一致。客户端不能提供或刷新该值。
+
+```json
+{
+  "operation_id": "op-42", "expected_version": 5, "attempt_id": "attempt-2",
+  "invocation_id": "call-8", "generation_id": "g12",
+  "expected_generation_id": "g11", "verification_ref": "check-12"
+}
+```
+
+发布前通过 [E2AG 派发记录](../../backend/app/runtime/tool_invocations.py) 复核当前执行者、租约、授权代次、会话、参数和审批有效性。核验来源仍启用且未过期、对象仍可读、处理配置仍获准。验证证据必须绑定同一目标、原件摘要、Attempt 和候选代次，并证明内容完整且可查询。任一项无法确认均不得发布。
+
+条件提交同时检查目标修订、当前构建任务、操作版本、有效执行授权、取消状态和预期活动代次。原子切换活动代次、写入回执并推进操作版本。旧任务晚到不得覆盖新任务。同一发布重放只回读已提交回执，不再切换。回执丢失时先对账，禁止盲目重发。
+
+**状态 status** 的时间为服务端 Unix 秒。下例表示发布赢得版本竞争。若取消先提交，后续发布必须失败。
+
+```json
+{
+  "operation_id": "op-42", "version": 6, "run_id": "run-6", "attempt_id": "attempt-2",
+  "target": {
+    "source_id": "manual", "source_revision": 7,
+    "object_ref": {"kind": "file", "id": "spec", "version": 3},
+    "profile_ref": {"id": "approved-profile", "version": "2"}
+  },
+  "state": "published", "observed_at": 1797638402,
+  "receipt": {"invocation_id": "call-8", "generation_id": "g12",
+              "verification_ref": "check-12", "published_at": 1797638401}
+}
+```
+
+同版重建失败时，仍获授权且满足配置要求的旧代次可以继续使用。原件换版后，新版本等待新索引，不得回退到旧版或静默改为直读。历史引用继续绑定原件版本，重读时复核权限。
 
 ## v1 接口
 
