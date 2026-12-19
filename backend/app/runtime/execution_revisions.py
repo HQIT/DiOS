@@ -30,6 +30,8 @@ def adapter_descriptor(raw):
     name, files = names[bridge]
     if "resident-jsonl-v1" in raw.get("agent_adapter", {}).get("requires", []):
         name, files = "resident-docker-jsonl-v1", (*files, "resident_docker.py")
+        if "resident-tools-v1" in raw["agent_adapter"]["requires"]:
+            name, files = "resident-docker-tools-v1", (*files, "resident_tools.py", "worker_tool_channel.py")
     hashes = {
         f: hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()
         for f in files
@@ -217,7 +219,8 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
         require_adapter(raw, raw["package_lock"], payload=value.get("payload", {}))
         if "agent_adapter" in raw:
             if "resident-jsonl-v1" in raw["agent_adapter"]["requires"] and (
-                not value.get("work_scope_digest") or refs or value.get("parent_execution")
+                not value.get("work_scope_digest") or value.get("parent_execution")
+                or (refs and "resident-tools-v1" not in raw["agent_adapter"]["requires"])
             ):
                 raise RuntimeErrorCode("RESIDENT_SCOPE_REQUIRED")
             value = dict(value, agent_ref=raw["agent_adapter"]["agent_ref"])

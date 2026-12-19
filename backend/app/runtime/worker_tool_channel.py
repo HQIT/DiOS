@@ -99,7 +99,7 @@ class WorkerToolChannel:
         await self.initialize()
         return await self.listen()
 
-    async def listen(self):
+    async def listen(self, *, instance_dir=None, reuse=False):
         if os.name!='posix' or not hasattr(socket,'SO_PEERCRED'):raise RuntimeErrorCode('TOOL_CHANNEL_PLATFORM_UNSUPPORTED')
         # A short private host parent also keeps AF_UNIX paths below Linux's length limit.
         parent=Path('/tmp')/('dios-tools-'+str(os.getuid()))
@@ -107,7 +107,17 @@ class WorkerToolChannel:
         info=parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)!=0o700:
             raise RuntimeErrorCode('TOOL_CHANNEL_DIRECTORY_INVALID')
-        self.directory=Path(tempfile.mkdtemp(prefix='attempt-',dir=parent))
+        if instance_dir is None:
+            directory=Path(tempfile.mkdtemp(prefix='attempt-',dir=parent))
+        else:
+            directory=instance_dir
+            if directory.parent!=parent:raise RuntimeErrorCode('TOOL_CHANNEL_DIRECTORY_INVALID')
+            if not reuse:directory.mkdir(mode=0o700)
+            info=directory.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.getuid() or info.st_mode & 0o022
+                    or any(directory.iterdir())):
+                raise RuntimeErrorCode('TOOL_CHANNEL_DIRECTORY_INVALID')
+        self.directory=directory
         os.chmod(self.directory,0o755)
         try:
             self.server=await asyncio.start_unix_server(self._connection,path=str(self.directory/'channel.sock'),limit=FRAME_LIMIT+1)
@@ -326,7 +336,7 @@ class WorkerToolChannel:
                     evidence={'observed_tool_calls':len(activity),'invocation_ids':[row['id'] for row in rows]}),now)
         return {'verified':True,'observed_tool_calls':len(activity)}
 
-    async def close(self):
+    async def close(self, *, keep_directory=False):
         self.closing=True
         if self.server:self.server.close();await self.server.wait_closed()
         tasks=list(self.connections)
@@ -334,5 +344,5 @@ class WorkerToolChannel:
         await asyncio.gather(*tasks,return_exceptions=True)
         if self.directory:
             (self.directory/'channel.sock').unlink(missing_ok=True)
-            self.directory.rmdir()
+            if not keep_directory:self.directory.rmdir()
             self.directory=None

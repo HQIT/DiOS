@@ -193,7 +193,9 @@ class Worker:
                 timeout=min(60,self.timeout-(time.monotonic()-started) if started is not None else 15))
         try:
             adapter = bind_attempt(self.adapter, a)
-            managed_result = False
+            managed_result = resident_tools = False
+            required = ()
+            catalog_digest = None
             if (isinstance(self.store, RuntimeStore) and run['input'].get('agent_ref')
                     and (self.spec.command == ('--resident',) or callable(getattr(adapter, 'get_result', None)))):
                 from .execution_revisions import load_profile
@@ -212,13 +214,27 @@ class Worker:
             from .worker_tool_channel import WorkerToolChannel, POLICY_ENV, SOCKET_ENV, MOUNT_PATH
             if POLICY_ENV in self.spec.environment:
                 if self.tool_gate is None and self.remote_tools is None:raise RuntimeErrorCode('TOOL_GATE_NOT_CONFIGURED')
-                if self.adapter.name!='local-docker-v1':raise RuntimeErrorCode('TOOL_CHANNEL_RUNTIME_UNSUPPORTED')
+                resident_tools = getattr(adapter, 'resident_jsonl', False)
+                if resident_tools:
+                    if self.remote_tools or 'resident-tools-v1' not in required or not hasattr(adapter, 'tool_directory'):
+                        raise RuntimeErrorCode('TOOL_CHANNEL_RUNTIME_UNSUPPORTED')
+                elif self.adapter.name!='local-docker-v1':raise RuntimeErrorCode('TOOL_CHANNEL_RUNTIME_UNSUPPORTED')
                 if not self.spec.user.split(':')[0].isdigit() or int(self.spec.user.split(':')[0])==0:raise RuntimeErrorCode('TOOL_CHANNEL_NUMERIC_USER_REQUIRED')
                 if any(m.target==MOUNT_PATH or m.target.startswith(MOUNT_PATH+'/') for m in self.spec.mounts+secret_mounts):
                     raise RuntimeErrorCode('SECRET_TARGET_CONFLICT')
                 policy=json.loads(self.spec.environment[POLICY_ENV]);uid=int(self.spec.user.split(':')[0])
                 channel=self.remote_tools.channel(binding,policy,uid) if self.remote_tools else WorkerToolChannel(self.tool_gate,binding,policy,uid)
-                secret_mounts=secret_mounts+(await channel.open(),)
+                if resident_tools:
+                    await channel.initialize()
+                    from .store import digest
+                    catalog_digest = digest({alias:reg['digest'] for alias,reg in channel.registered.items()})
+                    # Only the gateway may resolve these references, at dispatch time.
+                    refs = [r['credential_ref'] for r in channel.registered.values() if r.get('credential_ref')]
+                    if (channel.worker_secret_refs or any(r not in refs for r in self.secret_requests)
+                            or any(r not in self.secret_requests for r in refs)):
+                        raise RuntimeErrorCode('SECRET_ACCESS_DENIED')
+                else:
+                    secret_mounts=secret_mounts+(await channel.open(),)
             if self.secret_requests:
                 if not run['input'].get('work_authorization_ref'):
                     raise RuntimeErrorCode('SECRET_AUTHORIZATION_REQUIRED')
@@ -285,19 +301,23 @@ class Worker:
         try:
             previous = None
             if (managed_result and raw.get('instance_policy') and not spec.mounts
-                    and not self.secret_requests and not channel
+                    and (resident_tools or not (self.secret_requests or channel))
                     and callable(getattr(adapter, 'release', None)) and callable(getattr(adapter, 'reuse', None))):
                 from .managed_instance import take_instance, reuse_instance
-                reserved = await take_instance(self, binding, run['input']['revision_ref'])
+                reserved = await take_instance(self, binding, run['input']['revision_ref'], catalog_digest)
                 if reserved:
                     a, previous = reserved
                     handle, adapter = runtime_handle(a), bind_attempt(self.adapter, a)
+            if channel and resident_tools:
+                mount = await channel.listen(instance_dir=adapter.tool_directory(handle), reuse=previous is not None)
+                spec = replace(spec, mounts=(mount,))
             # Save launch intent before touching the execution backend.
             sequence += 1
             last_receipt = await enqueue_report(self.store,self.spool,binding,sequence,'preparing',
                 authorization_epoch=a['authorization_epoch'],remote=None if previous else {
                 'launch':{'handle':handle,'adapter':self.adapter.name,'profile_id':self.profile_id,
                           'profile_digest':self.spec.fingerprint(),'worker_boot_id':self.boot_id,
+                          **({'tool_catalog':catalog_digest} if resident_tools else {}),
                           **({'managed_result':True} if managed_result else {})}})
             phase = 'preparing'
             await report('creating_session')
@@ -391,6 +411,9 @@ class Worker:
                     await retain(logs)
                     current = await self.store.get(a['run_id'])
                     attempt = next(item for item in current['attempts'] if item['id'] == a['id'])
+                    if resident_tools:
+                        await channel.close(keep_directory=True)
+                        channel = None
                     confirming = True
                     try:
                         await confirm_managed_result(self.store, current, attempt, self.artifacts, snapshot,

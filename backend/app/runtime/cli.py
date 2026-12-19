@@ -302,7 +302,11 @@ async def execute(args):
                 from .mcp_tool_transport import McpHttpTransport
                 tool_gate=ToolInvocations(store,policy,FileToolCatalog(args.tools_file),artifacts,McpHttpTransport(),
                     FileApprovers(args.approvers_file) if args.approvers_file else None,secrets)
-            if args.revision_ref and "resident-jsonl-v1" in raw.get("agent_adapter", {}).get("requires", []):
+            required = raw.get("agent_adapter", {}).get("requires", []) if args.revision_ref else []
+            if "resident-tools-v1" in required:
+                from .resident_tools import ResidentToolDocker
+                adapter = ResidentToolDocker(store)
+            elif "resident-jsonl-v1" in required:
                 from .resident_docker import ResidentDocker
                 adapter = ResidentDocker(store)
             else:

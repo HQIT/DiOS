@@ -82,7 +82,7 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 
 ### 实例复用
 
-默认按需回收。冻结配置要求 `task-result-v2` 时，可在顶层设置 `"instance_policy":{"mode":"warm","idle_seconds":60}` 或 `"instance_policy":{"mode":"resident"}`。保温期限从结果确认时算起，常驻实例保留至停用或回收。带挂载、Secret 或工具通道的任务仍按需回收。
+默认按需回收。冻结配置要求 `task-result-v2` 时，可在顶层设置 `"instance_policy":{"mode":"warm","idle_seconds":60}` 或 `"instance_policy":{"mode":"resident"}`。保温期限从结果确认时算起，常驻实例保留至停用或回收。用户挂载、容器内凭据及未声明常驻工具能力的工具通道继续按需回收。
 
 本地受信后端须按原绑定执行 `release(handle, session_id, receipt)`，返回与 Run、Attempt、会话和结果回执一致的 `released` 证明。Worker 复核原进程空闲后才解除 Agent 占用。清理失败时按原绑定停止并移除实例，销毁未确认时继续占用，保留已确认结果。
 
@@ -92,12 +92,22 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 
 本地 Docker Worker 通过冻结配置显式启用。默认按需路径保持不变。
 
-1. 使用通过准入的 [Adapter 声明](https://github.com/HQIT/DiAgent/blob/2d571a78eb848cf61523511600e6fce2c05edbb5/schema/dsh-resident-adapter.json)和对应镜像。`agent_adapter.requires` 在原有能力上增加 `task-result-v2` 与 `resident-jsonl-v1`，设置 `"instance_policy":{"mode":"resident"}`。通过 `launch.command` 传入 `["--resident"]`，镜像入口支持 `--control`。控制目录使用实例独占的临时文件系统。仅允许固定模型、无工具的文本任务，禁用挂载、Secret 和子任务。
+1. 使用通过准入的 [Adapter 声明](https://github.com/HQIT/DiAgent/blob/2d571a78eb848cf61523511600e6fce2c05edbb5/schema/dsh-resident-adapter.json)和对应镜像。`agent_adapter.requires` 在原有能力上增加 `task-result-v2` 与 `resident-jsonl-v1`，设置 `"instance_policy":{"mode":"resident"}`。通过 `launch.command` 传入 `["--resident"]`，镜像入口支持 `--control`。控制目录使用实例独占的临时文件系统。使用固定模型，默认关闭工具。禁止自定义挂载、容器内 Secret 和子任务。
 2. 在 E2AG 受信策略的 `profiles.<profile_id>` 或对应版本中设置 `work_scope`，例如 `"work_scope":"project-a"`。每个隔离范围必须使用独立标识。当前粒度为策略配置，提示词中的客户或工作名称不会切换范围。缺少范围或请求自行传入 `work_scope_digest` 时拒绝执行。
 3. Worker 在启动和移交前核验授权。相同主体、操作者、Agent、版本、策略和范围内，Adapter 保留内部对话，按 Attempt 独立绑定会话及回执。原所有者在移交后不能继续控制实例。范围变化时先确认旧容器已移除，再启动新容器。销毁后上下文随实例释放。
 4. Worker 通过本地 Docker 执行镜像控制入口，查询结果、释放或停止。恢复沿用已有回执与进程核验，禁止因入账中断重发提示。停领后按原绑定回收实例。
 
 [定向联验](../../backend/tests/test_resident_docker.py)使用本地已构建的受管任务镜像和隔离网络中的固定响应模型。在 Linux 的 `backend` 目录设置 `DIOS_TEST_DSH_IMAGE` 为本地镜像引用，运行 `DIOS_TEST_DOCKER=1 PYTHONPATH=.:tests:../sdk/python/src python -m unittest -v test_resident_docker`。同一 Agent 连续执行 A、A、B 三次，检查第二次携带 A 的上下文、入账恢复不重复调用模型、第三次更换进程且不带 A 的内容。
+
+#### 常驻实例使用受管工具
+
+[工具能力声明](https://github.com/HQIT/DiAgent/blob/187a2948637cf388a472f0612ad8d7638e59504a/schema/dsh-resident-adapter.json)及冻结配置都需增加 `resident-tools-v1`，例如 `"tool_channel":{"tools":{"lookup":"search"}}`。本地 Worker 使用已有工具目录、审批人和凭据配置。只读挂载由 Worker 创建的专用通道目录。原无工具适配器的冻结摘要保持不变。
+
+每次领取重新检查工具权限，为本次 Attempt 创建独立监听，绑定新会话后才允许调用。执行结束时清退连接并移除监听，实例空闲期间没有工具入口。工具别名和注册内容的摘要随启动记录保存，变化时回收旧实例，重新发现工具。
+
+需要凭据的工具在目录中声明 `credential_ref`。冻结版本和工作策略中的 `secret_refs` 须与工具引用匹配（冻结配置的输入字段为 `secrets`）。网关在派发时解析当前获准的凭据并核验版本和内容。凭据轮换沿用已有提供方规则，引用版本改变需更新冻结配置。常驻通道不接受 `worker_secret_refs`、远端工具网关或模型凭据挂载。
+
+[工具联验](../../backend/tests/test_resident_docker.py)使用真实 DSH 和 Worker，模型与外部工具采用测试响应。前两项工作分别等待审批并使用不同的测试凭据，第三项等待审批时取消。预期同一实例、三个会话、两次派发，取消后移除容器。
 
 ## 停止与结果裁决
 

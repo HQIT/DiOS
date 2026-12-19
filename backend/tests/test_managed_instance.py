@@ -97,6 +97,18 @@ class InstanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(runtime_handle(first["attempts"][0]), runtime_handle(second["attempts"][0]))
         self.assertEqual(self.adapter.reuses, 0)
 
+    async def test_changed_tool_catalog_retires_instance(self):
+        await self.prepare(mode="resident")
+        first = (await self.worker.once())["attempts"][0]
+        async with self.db.transaction(self.scope) as c:
+            launch = dict(first["remote"]["launch"], tool_catalog="prior")
+            await c.execute(attempts.update().where(attempts.c.id == first["id"]).values(
+                remote=dict(first["remote"], launch=launch)))
+        second = (await self.worker.once())["attempts"][0]
+        self.assertNotEqual(runtime_handle(first), runtime_handle(second))
+        self.assertTrue(self.adapter.removed)
+        self.assertEqual(self.adapter.reuses, 0)
+
     async def test_expired_warm_instance_is_not_reused(self):
         await self.prepare(mode="warm", idle_seconds=60)
         first = (await self.worker.once())["attempts"][0]

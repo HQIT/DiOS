@@ -9,7 +9,7 @@ VERSION = "0.2"
 _NO_INPUT = object()
 CAPABILITIES = {
     "task-events-v1", "task-result-v2", "tool-interception",
-    "isolated-context", "confirmed-cancellation", "resident-jsonl-v1",
+    "isolated-context", "confirmed-cancellation", "resident-jsonl-v1", "resident-tools-v1",
 }
 
 
@@ -85,8 +85,13 @@ def require_adapter(raw, lock, *, payload=_NO_INPUT):
     baseline = {"confirmed-cancellation", "isolated-context", "tool-interception"}
     if not baseline.union(required) <= set(declaration["capabilities"]):
         fail("ADAPTER_CAPABILITY_MISSING")
+    resident_tools = "resident-tools-v1" in required
+    channel = raw.get("tool_channel")
+    if resident_tools and ("resident-jsonl-v1" not in required or not isinstance(channel, dict)
+                           or set(channel) != {"tools"}):
+        fail("ADAPTER_INSTANCE_POLICY_INVALID")
     if "resident-jsonl-v1" in required and (
-        "instance_policy" not in raw or raw.get("tool_channel") is not None
+        "instance_policy" not in raw or (channel is not None and not resident_tools)
         or not isinstance(raw.get("launch"), dict) or raw["launch"].get("mounts")
         or raw["launch"].get("command") != ["--resident"]
     ):
