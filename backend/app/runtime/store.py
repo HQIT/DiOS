@@ -42,6 +42,20 @@ def identifier(value):
     if not isinstance(value, str) or not value or len(value) > 160:
         raise RuntimeErrorCode('INVALID_IDENTIFIER')
 
+def _require_runtime_exit(attempt, evidence_ref=None):
+    launch = attempt['remote'].get('launch', {})
+    obs = attempt['remote'].get('runtime', {})
+    process = obs.get('process_instance')
+    if (not launch or obs.get('alive') is not False or obs.get('state') not in {'exited','dead'}
+            or not isinstance(process, str) or not process):
+        raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
+    if (launch.get('handle') != attempt['id'] or obs.get('handle') != attempt['id']
+            or not launch.get('adapter') or launch['adapter'] != obs.get('adapter')
+            or not launch.get('worker_boot_id') or launch['worker_boot_id'] != obs.get('worker_boot_id')
+            or (attempt['process_instance'] and attempt['process_instance'] != process)
+            or (evidence_ref and evidence_ref != 'runtime-exit:'+process)):
+        raise RuntimeErrorCode('PROCESS_CHANGED')
+
 class RuntimeStore:
     def __init__(self, database, scope):
         identifier(scope)
@@ -323,7 +337,11 @@ class RuntimeStore:
                 if a['process_instance'] and (a['process_instance'],a['process_id']) != (process_instance,process_id):
                     raise RuntimeErrorCode('PROCESS_CHANGED')
                 changes.update(process_id=process_id, process_instance=process_instance)
-            if remote is not None: changes['remote'] = remote
+            if remote is not None:
+                # Only observe_process can supply managed lifecycle evidence.
+                if run['input'].get('agent_ref') and (not isinstance(remote,dict) or 'runtime' in remote or 'launch' in a['remote']):
+                    raise RuntimeErrorCode('INVALID_REPORT')
+                changes['remote'] = remote
             if output_excerpt is not None:
                 changes['remote']=dict(changes.get('remote',a['remote']),progress={'text':output_excerpt})
             if output:
@@ -370,9 +388,13 @@ class RuntimeStore:
             run = await self._run(c, run_id)
             if run['version'] != expected_version: raise RuntimeErrorCode('VERSION_CONFLICT')
             if run['state'] != 'reconciliation_required': raise RuntimeErrorCode('INVALID_TRANSITION')
+            from .tool_invocations import require_settled
+            await require_settled(c,self.scope,run_id)
             now = await self.db.now(c)
-            await c.execute(attempts.update().where(attempts.c.id == run['attempt_id']).values(state='abandoned', finished_at=now))
-            await self._event(c, run, 'attempt.reconciled_absent', {'evidence_ref': evidence_ref}, now, state='retry_wait')
+            state = 'cancelled' if run['cancel_requested'] else 'retry_wait'
+            await c.execute(attempts.update().where(attempts.c.id == run['attempt_id']).values(
+                state='cancelled' if run['cancel_requested'] else 'abandoned', finished_at=now))
+            await self._event(c, run, 'attempt.reconciled_absent', {'evidence_ref': evidence_ref}, now, state=state)
 
     async def retry(self, run_id, expected_version):
         async with self.db.transaction(self.scope) as c:
@@ -510,8 +532,8 @@ class RuntimeStore:
         async with self.db.transaction(self.scope) as c:
             run = await self._run(c, run_id)
             if access_guard:await asyncio.to_thread(access_guard,run)
+            if run['state'] in TERMINAL or run['cancel_requested']: return run
             if run['version'] != expected_version: raise RuntimeErrorCode('VERSION_CONFLICT')
-            if run['state'] in TERMINAL: return run
             # Unclaimed work is safe to cancel immediately; running work needs confirmation.
             state = 'cancelled' if run['state'] in {'queued','retry_wait'} else run['state']
             await self._event(c, run, 'run.cancel_requested', {}, await self.db.now(c), state=state, cancel_requested=True)
@@ -522,6 +544,10 @@ class RuntimeStore:
         async with self.db.transaction(self.scope) as c:
             run, a, now = await self._owned(c, run_id, attempt_id, worker_id, instance, epoch)
             if not run['cancel_requested']: raise RuntimeErrorCode('CANCEL_NOT_REQUESTED')
+            if run['input'].get('agent_ref') or a['remote'].get('launch') or evidence_ref.startswith('runtime-exit:'):
+                _require_runtime_exit(a,evidence_ref)
+            from .tool_invocations import require_settled
+            await require_settled(c,self.scope,run_id)
             await c.execute(attempts.update().where(attempts.c.id==attempt_id).values(state='cancelled',finished_at=now))
             await self._event(c, run, 'run.cancel_confirmed', {'evidence_ref':evidence_ref}, now, state='cancelled')
 
@@ -581,8 +607,14 @@ class RuntimeStore:
         async with self.db.transaction(self.scope) as c:
             run, a, now = await self._owned(c, *binding)
             observation = a['remote'].get('runtime', {})
-            if observation.get('alive') is not False or observation.get('state') not in {'exited','dead'}:
+            if run['input'].get('agent_ref') or a['remote'].get('launch'):
+                _require_runtime_exit(a)
+            elif observation.get('alive') is not False or observation.get('state') not in {'exited','dead'}:
                 raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
+            if run['cancel_requested']: raise RuntimeErrorCode('AUTH_REVOKED')
+            if run['revoked'] or run['input'].get('agent_ref') or a['remote'].get('launch'):
+                from .tool_invocations import require_settled
+                await require_settled(c,self.scope,run['id'])
             from .faults import failed
             state,error=await failed(c,self,run,a,code,now)
             await c.execute(attempts.update().where(attempts.c.id==a['id']).values(
@@ -647,7 +679,7 @@ class RuntimeStore:
         from .usage import extract,record
         frames=await asyncio.to_thread(lambda:extract(b''.join(provider.read(receipt['stdout'])))) if blobs['stdout'].size<=16777216 else []
         obs = receipt['observation']
-        if obs['alive'] or obs['state'] not in {'exited', 'dead'} or not obs['process_instance']:
+        if obs['alive'] is not False or obs['state'] not in {'exited', 'dead'} or not obs['process_instance']:
             raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
         async with self.db.transaction(self.scope) as c:
             if restore:
@@ -678,8 +710,8 @@ class RuntimeStore:
             if state=='succeeded':
                 from .work_authorizations import require_current
                 await require_current(c,run,a,now,'accept_result',session_id=session_id)
-                from .tool_invocations import require_settled
-                await require_settled(c,self.scope,run['id'])
+            from .tool_invocations import require_settled
+            await require_settled(c,self.scope,run['id'])
             error={'code':failure} if failure else None
             if state=='failed':
                 from .faults import failed

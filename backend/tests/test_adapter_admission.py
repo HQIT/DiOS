@@ -138,6 +138,8 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
         binding = (first["id"], attempt["id"], *left, attempt["epoch"])
         await authorize_work(self.store, first, attempt, "execute", session_id="s",
                              verifier=WorkAuthorizationVerifier(self.store, policy))
+        with self.assertRaisesRegex(RuntimeErrorCode, "INVALID_REPORT"):
+            await self.store.report(*binding, 1, "preparing", remote={"runtime": {"state": "exited"}})
         for seq, phase in enumerate(("preparing", "creating_session", "waiting_model"), 1):
             await self.store.report(*binding, seq, phase, session_id="s")
         self.assertIsNone(await other.claim(*right, **new))
@@ -147,11 +149,14 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await other.claim(*right, **different))["run_id"], third["id"])
         current = await self.store.get(first["id"])
         await self.store.cancel(first["id"], current["version"])
+        with self.assertRaisesRegex(RuntimeErrorCode, "PROCESS_EXIT_NOT_CONFIRMED"):
+            await self.store.confirm_cancel(*binding, "runtime-exit:unobserved")
         self.assertIsNone(await other.claim(*right, **new))
         await self.store.mark_unknown(binding, "RUNTIME_DISAPPEARED")
         self.assertIsNone(await other.claim(*right, **new))
         current = await self.store.get(first["id"])
         await self.store.reconcile_absent(first["id"], current["version"], "confirmed-absent")
+        self.assertEqual((await self.store.get(first["id"]))["state"], "cancelled")
         async with self.db.read(self.scope) as c:
             self.assertFalse((await queue_status(c, self.scope, second))["blocked"])
         self.assertEqual((await other.claim(*right, **new))["run_id"], second["id"])
