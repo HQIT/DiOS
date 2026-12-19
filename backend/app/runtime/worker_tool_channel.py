@@ -230,7 +230,7 @@ class WorkerToolChannel:
             return self.status(value)
         identifier(params['invocation_id'])
         item=await self.gate.get(run['id'],params['invocation_id'])
-        await self._own_call(item)
+        transport=await self._own_call(item)
         if item['expired'] and item['state'] in {'prepared','awaiting_approval'}:raise RuntimeErrorCode('TOOL_AUTHORIZATION_EXPIRED')
         if item['state']=='prepared':
             # One actual tool at a time per independent Worker. Heartbeats remain in its main loop.
@@ -243,6 +243,9 @@ class WorkerToolChannel:
             blob=await asyncio.to_thread(self.gate.provider.verify,item['result_key'])
             if blob.size>1048576:raise RuntimeErrorCode('TOOL_RESULT_TOO_LARGE')
             result['result']=await asyncio.to_thread(lambda:json.loads(b''.join(self.gate.provider.read(item['result_key']))))
+            if transport=='knowledge-local' and item['state']=='succeeded':
+                from app.services.knowledge_tool import authorize_delivery
+                await authorize_delivery(self.gate,item)
         return result
 
     async def _own_call(self,item):
@@ -252,6 +255,10 @@ class WorkerToolChannel:
             row=await self.gate._row(c,self.binding[0],item['id'])
             if not row['request_key'].startswith('channel:'):raise RuntimeErrorCode('TOOL_BINDING_CHANGED')
             if row['tool_id'] not in self.policy['tools'].values():raise RuntimeErrorCode('TOOL_NOT_GRANTED')
+            if row['permission'].get('action')=='knowledge.search':
+                reg=next((r for r in self.registered.values() if r['id']==row['tool_id']),None)
+                if not reg or reg['digest']!=row['registration_digest']:raise RuntimeErrorCode('TOOL_REGISTRATION_CHANGED')
+                return reg['transport']
 
     @staticmethod
     def status(item):

@@ -8,8 +8,10 @@ DiOS 管理可替换检索能力、来源版本和读取授权。项目、岗位
 
 ```mermaid
 flowchart LR
-    A[应用或 Agent] --> B[可信身份与受控工具入口]
-    B --> C[Knowledge Provider]
+    A[受管智能体] --> B[Worker 与 E2AG 派发]
+    B --> K[限定来源和版本]
+    K --> C[Knowledge Provider]
+    V[现有 v1 认证入口] --> C
     C --> D[来源版本索引]
     C --> E[ObjectReader]
     E --> F[当前主体与对象权限]
@@ -21,7 +23,27 @@ flowchart LR
 
 对象授权沿用 E2AG 决策记录。Agent 发起工具调用仍须通过现有 Work 授权、审批和派发控制点；数据读取接口本身不签发执行授权。各对象的权限判断以其实际检查时点为准；跨服务同时撤销的全局原子快照不在本地 Provider 的一致性声明中。
 
-## 接口
+## 受管单来源检索
+
+Worker 在既有工具通道内执行 `search_scoped`。操作员在工具目录登记 `transport=knowledge-local`、`name=search_scoped`、`permission.action=knowledge.search`，不配置 URL 或外部凭据。使用 [INPUT_SCHEMA](../../backend/app/services/knowledge_tool.py) 声明参数，按既有目录规则固定实现摘要，在工作权限和 Worker 工具别名中显式授予。配置示例见[派发测试](../../backend/tests/test_runtime_knowledge_tool.py)。
+
+只有绑定有效主体的 Run 可以执行。派发、结果封存前和 Worker 取回成功回执时均复核 E2AG。读取原件和交付时核验来源修订、对象版本、读取与下载权限。原生执行产物还要核验 Run 和产物读取权。无主体时拒绝执行，不回退到操作员权限。
+
+工具参数只指定一个来源。先按来源定位并校验固定版本，随后由已配置的 Provider 在这一份资料中匹配。示例中的标识须替换为实际绑定。
+
+```json
+{
+  "query": "额定电压", "read_mode": "direct", "source_limit": 1, "passages_per_source": 2,
+  "sources": [{"source_id": "manual", "source_revision": 7,
+               "object_ref": {"kind": "file", "id": "spec", "version": 3}}]
+}
+```
+
+成功时工具的 `content[0].text` 包含 `dios.knowledge/v2` JSON。以 `receipt_id`（调用 ID）、`source_id` 和回执内的 `rank` 区分各段。每段保留命中文字及前后各至多 64 个码点，按原文顺序返回 1–20 段。按原件 UTF-8 解码后的 Unicode 码点定位，`selector.start` 从零开始，`end` 不包含在内。直读模式的 `snapshot_id` 为原件 SHA-256 摘要。引用必须同时保留来源修订和精确对象版本。
+
+无命中返回空 `items`。越权、版本变化和执行失效均不能当作无命中。工具结果按原有运行产物策略留存，Worker 取回时的权限复核不改变独立的历史产物访问策略。此工具只支持文本直读，不新增应用 HTTP 接口，也不改变 v1 的既有调用。
+
+## v1 接口
 
 基路径 `/api/os/runtime/knowledge`。
 
