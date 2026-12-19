@@ -116,6 +116,37 @@ class PersistenceScenarios:
         with self.assertRaisesRegex(RuntimeErrorCode,'INVALID_TRANSITION'):await self.store.report(*b,5,'preparing')
         with self.assertRaisesRegex(RuntimeErrorCode,'SESSION_CHANGED'):await self.store.report(*b,5,'validating',session_id='different')
 
+    async def test_runtime_status_separates_idle_timeout_and_unknown_work(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from app.runtime.adapter import Observation
+        r,a,b = await self.owned()
+        self.assertEqual((await self.store.runtime_status())['attempts'][0]['unknown_reason'],'unobserved')
+        for n,phase in [(1,'preparing'),(3,'creating_session'),(9,'waiting_model')]:
+            await self.store.report(*b,n,phase,session_id='s')
+        self.assertFalse(await self.store.report(*b,9,'waiting_model',session_id='s'))
+        idle = Observation(a['id'],'idle',True,42,'process',None,'healthy','host')
+        await self.store.observe_process(b,idle,adapter='fixture',boot_id='boot')
+        status = await self.store.runtime_status()
+        item = status['attempts'][0]
+        self.assertEqual((item['event_version'],item['report_sequence']),(6,9))
+        self.assertEqual((item['instance_state'],item['phase'],item['execution_state']),('idle','waiting_model','unknown'))
+        self.assertEqual(item['unknown_reason'],'execution_unconfirmed')
+        self.assertEqual(status['confirmed_running_sessions'],0)
+        self.assertIsNone(status['actual_concurrency'])
+        await self.store.observe_process(b,replace(idle,state='running'),adapter='fixture',boot_id='boot')
+        confirmed = await self.store.runtime_status()
+        self.assertEqual(confirmed['actual_concurrency'],1)
+        self.assertEqual(confirmed['attempts'][0]['execution_state'],'waiting_model')
+        with patch.object(self.db,'now',return_value=confirmed['observed_at']+16):
+            stale = (await self.store.runtime_status())['attempts'][0]
+            self.assertEqual((stale['instance_state'],stale['unknown_reason']),('unknown','observation_timeout'))
+            self.assertEqual(stale['runtime'],confirmed['attempts'][0]['runtime'])
+        await self.store.mark_unknown(b,'CONTROL_PLANE_UNAVAILABLE')
+        lost = (await self.store.runtime_status())['attempts'][0]
+        self.assertEqual((lost['instance_state'],lost['unknown_reason']),('running','result_unknown'))
+        self.assertEqual((await self.store.get(r['id']))['state'],'reconciliation_required')
+
     async def test_revocation_fences_subsequent_work(self):
         r,a,b = await self.owned()
         current = await self.store.get(r['id'])
@@ -175,6 +206,25 @@ class PersistenceScenarios:
         with self.assertRaisesRegex(RuntimeErrorCode,'EVENT_MISMATCH'):await self.store.apply_projection('dashboard',bad)
         bad['digest']=digest(bad['payload'])
         with self.assertRaisesRegex(RuntimeErrorCode,'EVENT_CONFLICT'):await self.store.apply_projection('dashboard',bad)
+
+    async def test_projection_rechecks_gaps_before_advancing(self):
+        r,a,b = await self.owned()
+        await self.store.report(*b,7,'preparing')
+        first,middle,last = sorted(await self.store.pending_events('view'),key=lambda e:e['version'])
+        self.assertTrue(await self.store.apply_projection('view',first))
+        forged = dict(last['payload'],state='succeeded')
+        with self.assertRaisesRegex(RuntimeErrorCode,'EVENT_MISMATCH'):
+            await self.store.apply_projection('view',dict(last,payload=forged,digest=digest(forged)))
+        async with self.db.transaction(self.store.scope) as c:
+            await c.execute(events.delete().where(events.c.id==middle['id']))
+        with self.assertRaisesRegex(RuntimeErrorCode,'EVENT_GAP'):
+            await self.store.apply_projection('view',last)
+        async with self.db.transaction(self.store.scope) as c:
+            await c.execute(events.insert().values(**middle))
+        self.assertTrue(await self.store.apply_projection('view',last))
+        self.assertFalse(await self.store.apply_projection('view',last))
+        self.assertFalse(await self.store.apply_projection('view',middle))
+        self.assertEqual(len(await self.store.pending_events('view')),3)
 
     async def test_import_preserves_unknowns_links_and_no_execution(self):
         record = {'task':'old-task','attempt':'old-attempt','session':'old-session','artifact':'old-blob','status':'success','protocol_version':None,'capabilities':None}

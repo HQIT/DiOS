@@ -60,6 +60,14 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 
 旧记录和未启用适配器契约的任务沿用 Attempt ID 作为句柄，历史回执无需迁移。升级时先停领并排空受管任务，控制面和 Worker 均升级后再恢复领取。旧 Worker 按 Attempt ID 启动新受管任务时，启动报告会被拒绝。
 
+### 实例观测与执行状态
+
+本地 `workers` 查询按 Attempt 返回受管实例标识 `runtime_instance_id`、实例状态 `instance_state`、最近观测 `runtime.observed_at`、已记录阶段 `phase` 和当前执行状态 `execution_state`。观测超过 `--fresh-seconds` 窗口后，实例与执行均显示 `unknown`，保留上次观测及阶段。租约过期或结果待对账时，近期实例观测仍可查看，执行状态为 `unknown`，具体原因见 `unknown_reason`。
+
+适配器明确报告 `idle` 时，实例显示空闲，未结工作仍占用 Agent，执行状态待核实。暂停、等待输入或审批均保留原绑定。存在未知执行时，`actual_concurrency` 返回 `null`。
+
+`report_sequence` 是 Attempt 阶段快照序号，允许跳号。`event_version` 是同一 Run 内从 1 连续递增的事件版本。`apply_projection` 收到跳号事件时，按 Run 补查缺失区间和目标摘要，账本缺号返回 `EVENT_GAP` 并保留原投影。重复和旧事件不推进投影，同版本摘要冲突拒绝。补查不代替逐条签收。
+
 ### 停止与回收的执行边界
 
 受管实例创建时，Docker 后端把实例、Run、Attempt、Worker 身份与原执行代次的绑定摘要写入容器标签。停止和删除前，后端核对该摘要、容器 ID 与进程启动时间，对已核验的容器 ID 操作。远端 Worker 对账与终态清理命令沿用原绑定。E2AG 授权和控制面所有权裁决仍由 DiOS 负责。

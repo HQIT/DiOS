@@ -5,7 +5,7 @@ import json
 import math
 from uuid import uuid4
 
-from sqlalchemy import and_, exists, select
+from sqlalchemy import and_, exists, func, select
 
 from .database import RuntimeErrorCode
 from .lifecycle import admission
@@ -506,17 +506,29 @@ class RuntimeStore:
             if not old: await c.execute(acks.insert().values(consumer=consumer,event_id=event_id))
 
     async def apply_projection(self, consumer, event):
-        """Receiver: monotonic aggregate versions, not a global transaction sequence cursor."""
+        """Run events are contiguous. Worker phase reports are independent snapshots."""
         bounded(event['payload'])
         if digest(event['payload']) != event['digest'] or event['payload']['run_id'] != event['run_id'] or event['payload']['version'] != event['version']:
             raise RuntimeErrorCode('EVENT_MISMATCH')
         async with self.db.transaction(self.scope) as c:
-            await self._run(c, event['run_id'])
+            run = await self._run(c, event['run_id'])
             old = (await c.execute(select(projections).where(projections.c.consumer == consumer, projections.c.run_id == event['run_id']))).mappings().first()
             if old and event['version'] < old['version']: return False
             if old and event['version'] == old['version']:
                 if event['digest'] != old['digest']: raise RuntimeErrorCode('EVENT_CONFLICT')
                 return False
+            previous = old['version'] if old else 0
+            if not previous < event['version'] <= run['version']:
+                raise RuntimeErrorCode('EVENT_MISMATCH')
+            if event['version'] > previous + 1:
+                # One row per Run version. Verify the entire gap and the target
+                # snapshot without replaying side effects or acknowledging delivery.
+                head = (await c.execute(select(events.c.digest, func.count().over()).where(
+                    events.c.run_id == run['id'], events.c.version.between(previous + 1, event['version'])
+                ).order_by(events.c.version.desc()).limit(1))).first()
+                if not head or head[1] != event['version'] - previous:
+                    raise RuntimeErrorCode('EVENT_GAP')
+                if head[0] != event['digest']: raise RuntimeErrorCode('EVENT_MISMATCH')
             value = dict(consumer=consumer, run_id=event['run_id'], version=event['version'], digest=event['digest'], payload=event['payload'], observed_at=await self.db.now(c))
             if old: await c.execute(projections.update().where(projections.c.consumer == consumer, projections.c.run_id == event['run_id']).values(**value))
             else: await c.execute(projections.insert().values(**value))
@@ -656,20 +668,37 @@ class RuntimeStore:
             worker_rows = [dict(r) for r in (await c.execute(select(workers).where(workers.c.scope==self.scope))).mappings()]
             from .fault_schema import circuits
             circuit_rows=[dict(r) for r in (await c.execute(select(circuits).where(circuits.c.scope==self.scope).order_by(circuits.c.updated_at.desc()).limit(50))).mappings()]
-            rows = (await c.execute(select(attempts).join(runs,runs.c.id==attempts.c.run_id).where(
+            rows = (await c.execute(select(attempts, runs.c.version).join(runs,runs.c.id==attempts.c.run_id).where(
                 runs.c.scope==self.scope, attempts.c.state.in_(ACTIVE_ATTEMPTS|{'result_unknown'})))).mappings().all()
             observations, running, sessions, unknown, paused = [], 0, 0, 0, 0
             for a in rows:
                 obs = a['remote'].get('runtime', {})
-                fresh = (a['state']!='result_unknown' and a['lease_until']>now
-                    and obs.get('observed_at',0)>=now-fresh_seconds)
+                if not isinstance(obs, dict): obs = {}
+                observed = obs.get('observed_at')
+                recent = type(observed) in (int, float) and now-fresh_seconds <= observed <= now+1
+                fresh = recent and a['lease_until']>now and a['state']!='result_unknown'
+                instance_state = obs.get('state','unknown') if recent else 'unknown'
                 exists = fresh and obs.get('alive') is True and bool(obs.get('pid')) and bool(obs.get('process_instance'))
-                paused += int(bool(exists and obs.get('state')=='paused'))
-                alive = exists and obs.get('state')!='paused'
+                exited = obs.get('alive') is False and instance_state in ('exited','dead') and obs.get('process_instance')
+                if a['state']=='result_unknown':
+                    reason = 'result_unknown'
+                elif a['lease_until']<=now:
+                    reason = 'lease_expired'
+                elif not recent:
+                    reason = 'unobserved' if observed is None else 'observation_timeout'
+                elif instance_state in ('idle','unknown') or not (exists or exited):
+                    reason = 'execution_unconfirmed'
+                else:
+                    reason = None
+                paused += int(bool(exists and instance_state=='paused'))
+                alive = exists and instance_state!='paused'
                 running += int(bool(alive))
-                sessions += int(bool(alive and a['session_id'] and a['state'] in {'waiting_model','streaming','validating'}))
-                unknown += int(not fresh)
+                sessions += int(bool(alive and not reason and a['session_id'] and a['state'] in {'waiting_model','streaming','validating'}))
+                unknown += int(reason is not None)
                 observations.append({'run_id':a['run_id'],'attempt_id':a['id'],'phase':a['state'],
+                    'runtime_instance_id':a['remote'].get('runtime_instance_id'),'instance_state':instance_state,
+                    'execution_state':'unknown' if reason else a['state'],'unknown_reason':reason,
+                    'event_version':a['version'],'report_sequence':a['last_sequence'],
                     'worker_id':a['worker_id'],'session_id':a['session_id'],'process_id':a['process_id'],
                     'process_instance':a['process_instance'],'last_output_at':a['last_output_at'],
                     'freshness':'fresh' if fresh else 'stale','runtime':obs})
