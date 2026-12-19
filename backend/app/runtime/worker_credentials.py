@@ -15,6 +15,8 @@ from .credential_schema import credentials as rows, require
 from .database import RuntimeErrorCode
 from .store import digest,encoded
 from .work_authorizations import checked_work,audit
+from .work_auth_schema import grants
+from .execution_budgets import view as execution_budget
 from app.services.e2ag import Decision
 
 
@@ -55,7 +57,23 @@ class WorkerCredentials:
             'audience':self.identities.audience,'profile':envelope['profile'],'profile_digest':envelope['profile_digest'],
             'authorization_id':work['id'],'authorization_epoch':attempt['authorization_epoch'],
             'policy_digest':work['policy_digest'],'permissions_digest':digest(work['permissions'])}
-        return authority,min(now+self.ttl,cert_expiry,machine['expires_at'],work['expires_at']),now
+        deadline=min(now+self.ttl,cert_expiry,machine['expires_at'],work['expires_at'])
+        grant=(await c.execute(select(grants.c.expires_at).where(grants.c.attempt_id==attempt['id'],grants.c.state=='active'))).scalar_one_or_none()
+        if grant is None:raise RuntimeErrorCode('EXECUTION_GRANT_REQUIRED')
+        budget=await execution_budget(c,run['scope'],run['id'],now)
+
+        # Recheck the authorized deadlines after I/O without repeating the policy decision.
+        async def live_time():
+            current=await self.store.db.now(c)
+            if attempt['lease_until']<=current:raise RuntimeErrorCode('STALE_OWNER')
+            if work['expires_at']<=current:raise RuntimeErrorCode('WORK_AUTHORIZATION_EXPIRED')
+            if grant<=current:raise RuntimeErrorCode('EXECUTION_GRANT_EXPIRED')
+            if budget and budget['deadline_at']<=current:raise RuntimeErrorCode('RUN_BUDGET_EXHAUSTED')
+            if cert_expiry<=max(current,time.time()):raise RuntimeErrorCode('WORKER_CERTIFICATE_EXPIRED')
+            if deadline<=current:raise RuntimeErrorCode('WORKER_CREDENTIAL_EXPIRED')
+            return current
+
+        return authority,deadline,live_time
 
     def identifier(self,fingerprint,envelope):
         return digest([self.store.scope,self.identities.audience,fingerprint,envelope['binding']])
@@ -69,8 +87,9 @@ class WorkerCredentials:
         key,key_id=await asyncio.to_thread(self.key)
         identifier=self.identifier(fingerprint,envelope);nonce=params['nonce']
         async with self.store.db.transaction(self.store.scope) as c:
-            await require(c);authority,deadline,now=await self.context(c,fingerprint,cert_expiry,envelope)
+            await require(c);authority,deadline,live_time=await self.context(c,fingerprint,cert_expiry,envelope)
             old=(await c.execute(select(rows).where(rows.c.id==identifier,rows.c.scope==self.store.scope))).mappings().first()
+            now=await live_time()
             if old:
                 if old['state']!='active':raise RuntimeErrorCode('WORKER_CREDENTIAL_REVOKED')
                 if old['binding']!=envelope['binding'] or old['authority']!=authority:raise RuntimeErrorCode('WORKER_CREDENTIAL_BINDING_CHANGED')
@@ -91,7 +110,6 @@ class WorkerCredentials:
                     if params['expected_version']!=old['version']:raise RuntimeErrorCode('VERSION_CONFLICT')
                     if not secrets.compare_digest(token_hash(envelope['access_token']),old['token_hash']):raise RuntimeErrorCode('WORKER_TOKEN_DENIED')
             elif method!='credentials.issue':raise RuntimeErrorCode('WORKER_CREDENTIAL_NOT_FOUND')
-            if deadline<=now:raise RuntimeErrorCode('WORKER_CREDENTIAL_EXPIRED')
             version=old['version']+1 if old else 1
             token=self.derive(key,identifier,version,nonce)
             value=dict(id=identifier,scope=self.store.scope,run_id=envelope['binding'][0],attempt_id=envelope['binding'][1],
@@ -104,6 +122,8 @@ class WorkerCredentials:
             await audit(c,self.store.scope,value['run_id'],value['attempt_id'],method,
                 Decision('worker-credential','allow',('WORKER_CREDENTIAL_ROTATED' if old else 'WORKER_CREDENTIAL_ISSUED',),
                     evidence={'credential_id':identifier,'version':version,'certificate_sha256':fingerprint,'expires_at':deadline}),now)
+            now=await live_time()
+            if method=='credentials.renew' and old['expires_at']<=now:raise RuntimeErrorCode('WORKER_CREDENTIAL_EXPIRED')
         return self.response(value,token,now)
 
     @staticmethod
@@ -118,8 +138,9 @@ class WorkerCredentials:
 
     async def _authorize(self,c,fingerprint,cert_expiry,envelope):
         supplied=token_hash(envelope['access_token']);identifier=self.identifier(fingerprint,envelope)
-        await require(c);authority,_,now=await self.context(c,fingerprint,cert_expiry,envelope)
+        await require(c);authority,_,live_time=await self.context(c,fingerprint,cert_expiry,envelope)
         row=(await c.execute(select(rows).where(rows.c.scope==self.store.scope,rows.c.id==identifier))).mappings().first()
+        now=await live_time()
         if not row:raise RuntimeErrorCode('WORKER_CREDENTIAL_NOT_FOUND')
         if row['state']!='active':raise RuntimeErrorCode('WORKER_CREDENTIAL_REVOKED')
         if row['authority']!=authority:raise RuntimeErrorCode('WORKER_CREDENTIAL_BINDING_CHANGED')
