@@ -187,7 +187,6 @@ class RemoteControl:
         if method=='observe':
             if p['adapter']!='local-docker-v1':raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
             obs=Observation(**p['observation'])
-            if obs.handle!=a['id']:raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
             await s.observe_process(b,obs,adapter=p['adapter'],boot_id=p['boot_id']);return True
         if method in {'reject_unlaunched','mark_unknown','finish_failed'}:
             await getattr(s,method)(b,p['code']);return True

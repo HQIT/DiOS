@@ -58,7 +58,8 @@ async def put_plan(c,row):
     else:await c.execute(plans.insert().values(**row))
 
 def unlaunched(a):
-    return not (a['remote'] or a['process_instance'] or a['process_id'] or a['session_id'])
+    # Reserving an instance at claim time is not evidence of launch.
+    return not (a['remote'].keys() - {'runtime_instance_id'} or a['process_instance'] or a['process_id'] or a['session_id'])
 
 async def ready(c,store,p,profile,now):
     """Promote bounded due retries; every new claim still requires a fresh E2AG grant."""

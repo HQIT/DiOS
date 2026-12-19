@@ -65,7 +65,7 @@ flowchart TB
     style C fill:#eaf1ff,stroke:#4263eb,color:#14244d
 ```
 
-逻辑任务、执行尝试、Worker 进程和模型会话分别记录。失联时保留未确认执行及预算占用；租约和执行代次控制所有权，旧执行者的写入被拒绝。E2AG 将动作绑定到工作、尝试、会话、资源和授权版本，审批与恢复继续受当前权限约束。[执行模型](docs/design/domain-api-contract-v1.md) · [E2AG 集成](docs/design/e2ag-agent-integration.md)
+逻辑任务、执行尝试、[运行实例](docs/design/package-admission-44.md#运行实例与执行尝试)、Worker 进程和模型会话分别记录。失联时保留未确认执行及预算占用。租约和执行代次控制所有权，旧执行者的写入被拒绝。E2AG 将动作绑定到工作、尝试、会话、资源和授权版本，审批与恢复继续受当前权限约束。[执行模型](docs/design/domain-api-contract-v1.md) · [E2AG 集成](docs/design/e2ag-agent-integration.md)
 
 ## 实际效果
 

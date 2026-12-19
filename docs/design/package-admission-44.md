@@ -52,6 +52,14 @@ DiOS 从冻结配置写入引用，提交者不能覆盖。每个作用域内，
 
 Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK 入口](https://github.com/HQIT/DiAgent/blob/164f3ee1968f02e3d362a0aa8918012b2b2ecf59/src/dsh/task-runtime.ts#L93-L97)，镜像按[运行依赖裁剪](https://github.com/HQIT/DiAgent/blob/164f3ee1968f02e3d362a0aa8918012b2b2ecf59/docker/agent-task-dsh/prune-runtime.mjs)，保留协议、执行和受控工具所需依赖。其他 Harness 可通过独立 Adapter 接入，按同一契约声明能力并接受 E2AG 治理。DiOS 不加载厂商 SDK。
 
+## 运行实例与执行尝试
+
+配置了 `agent_ref` 的任务由 DiOS 在领取时分配 `remote.runtime_instance_id`。Worker 用它作为执行后端句柄，按原 `attempt_id` 关联 DiAgent 输入、会话与 E2AG 授权。预分配标识后仍可在启动前拒绝任务。
+
+当前按需执行每次重试分配新实例。对账同时核对 Attempt、启动句柄、退出回执和原进程启动标识。中途观测不到进程时保留原绑定，替换进程或其他实例的回执无法结清本次执行。
+
+旧记录和未启用适配器契约的任务沿用 Attempt ID 作为句柄，历史回执无需迁移。升级时先停领并排空受管任务，控制面和 Worker 均升级后再恢复领取。旧 Worker 按 Attempt ID 启动新受管任务时，启动报告会被拒绝。
+
 ## 停止与结果裁决
 
 受管任务以原 Run、Attempt、Worker 实例和执行代次为准。取消先获准时，迟到的完成提交不能生效。成功先提交时，后续取消返回原结果。重复取消返回当前状态。

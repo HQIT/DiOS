@@ -13,7 +13,7 @@ from .adapter import LaunchSpec, Mount, RuntimeAdapter
 from .artifacts import LocalArtifacts
 from .bridge import JsonlBridge
 from .database import RuntimeErrorCode
-from .store import RuntimeStore, encoded, identifier
+from .store import RuntimeStore, encoded, identifier, runtime_handle
 from .authorization import authorize_work
 from .reporting import report_spool, enqueue_report, relay_reports, confirm_report
 from .reconciliation import ExitReceipts, reconcile_run
@@ -195,7 +195,7 @@ class Worker:
             code=exc.code if isinstance(exc,RuntimeErrorCode) else 'WORK_PREFLIGHT_UNAVAILABLE'
             await self.store.reject_unlaunched(binding, code)
             return await self.store.get(a['run_id'])
-        handle = a['id']
+        handle = runtime_handle(a)
         spec = replace(self.spec, mounts=self.spec.mounts+secret_mounts, environment=dict(self.spec.environment,
             DIOS_RUN_ID=a['run_id'], DIOS_ATTEMPT_ID=a['id'],
             DIOS_WORK_INPUT=encoded(run['input'].get('payload',{})).decode('utf-8')))

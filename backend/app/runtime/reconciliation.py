@@ -13,7 +13,7 @@ import tempfile
 from .authorization import authorize_work
 from .bridge import JsonlBridge
 from .database import RuntimeErrorCode
-from .store import TERMINAL, encoded
+from .store import TERMINAL, encoded, runtime_handle
 
 
 class ExitReceipts:
@@ -78,16 +78,18 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
     if run['state'] != 'reconciliation_required': return run
     a = next(a for a in run['attempts'] if a['id'] == run['attempt_id'])
     launch = a['remote'].get('launch', {})
-    if launch.get('adapter') != adapter.name or launch.get('handle') != a['id']:
+    handle = runtime_handle(a)
+    if launch.get('adapter') != adapter.name or launch.get('handle') != handle:
         raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
-    observation = await adapter.observe(a['id'])
+    observation = await adapter.observe(handle)
+    if observation.handle != handle: raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
     if a['process_instance'] and observation.process_instance and a['process_instance'] != observation.process_instance:
         raise RuntimeErrorCode('PROCESS_CHANGED')
     if observation.alive: return run
     receipts = ExitReceipts(provider, store.scope)
     receipt = await asyncio.to_thread(receipts.load, a)
     if observation.state in {'exited', 'dead'}:
-        logs = await adapter.logs(a['id'], output_limit)
+        logs = await adapter.logs(handle, output_limit)
         receipt = await asyncio.to_thread(receipts.save, a, observation, logs,
             failure=receipt['failure'] if receipt else None)
     elif observation.state != 'absent':
@@ -98,7 +100,7 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
         raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
     if a['process_instance'] and a['process_instance'] != obs['process_instance']:
         raise RuntimeErrorCode('PROCESS_CHANGED')
-    if obs['handle'] != a['id']: raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
+    if obs['handle'] != handle: raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
     bridge, result_key = JsonlBridge(), None
     failure = receipt['failure'] or ('OUTPUT_LIMIT_EXCEEDED' if receipt['truncated'] else None)
     # First validate retained output; teardown errors do not discard a complete result.
