@@ -66,6 +66,37 @@ class TaskConsoleTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(runtime_tasks.settings,'runtime_console_enabled',False):
             self.assertEqual((await self.client.get('/api/os/runtime/profiles',headers=self.headers)).status_code,503)
 
+    async def test_cli_reports_bound_mode_on_enqueue_and_show(self):
+        import asyncio
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from app.runtime.cli import main
+        from app.runtime.worker import read_profile
+        from work_auth_fixtures import policy_fixture
+
+        def invoke(*args):
+            with redirect_stdout(StringIO()) as output:
+                code = main(['--database-url', 'sqlite+aiosqlite:///' + str(self.root / 'runtime.sqlite'), '--scope', 'one', *args])
+            self.assertEqual(code, 0, output.getvalue())
+            return json.loads(output.getvalue())
+
+        path = self.profiles / 'review.json'
+        for mode in (None, 'trusted-local', 'e2ag'):
+            profile = dict(self.profile)
+            if mode:
+                profile['governance'] = {'mode': mode}
+            path.write_text(json.dumps(profile))
+            args = ['enqueue', '--profile', str(path), '--key', 'mode-' + str(mode)]
+            if mode == 'e2ag':
+                policy, _ = policy_fixture(self.root, 'review', read_profile(path)[1])
+                args.extend(['--policy-file', str(policy.path)])
+            queued = await asyncio.to_thread(invoke, *args)
+            path.unlink()
+            shown = await asyncio.to_thread(invoke, 'show', queued['id'])
+            for row in (queued, shown):
+                self.assertEqual(row['authorization'], {'mode': mode or 'trusted-local'})
+                self.assertEqual(row['input_digest'], queued['input_digest'])
+
     async def test_submit_idempotent_and_http_never_launches(self):
         body=dict(profile_id='review',sample_id='first-item',goal='检查边界条件',idempotency_key='one')
         first=await self.client.post('/api/os/runtime/runs',headers=self.headers,json=body)
