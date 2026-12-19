@@ -1,5 +1,6 @@
-"""Independent trusted Worker. One process/slot, one registered profile, durable ownership."""
+"""Independent trusted Worker. One registered profile, bounded per-attempt supervision."""
 import asyncio
+from contextlib import suppress
 import errno
 from dataclasses import replace
 import json
@@ -82,6 +83,8 @@ class Worker:
         if spec.kind != 'task': raise RuntimeErrorCode('WORKER_REQUIRES_TASK_PROFILE')
         self.store, self.adapter, self.profile_id, self.spec = store, adapter, profile_id, spec
         self.revision_ref=revision_ref
+        self._revisions = (revision_ref,)
+        self._slots = 1
         self.artifacts = artifacts
         from .faults import from_spec
         self.recovery_policy=from_spec(spec)
@@ -98,13 +101,47 @@ class Worker:
         self.stopping = False
         self._recovery_cursor = None
 
-    async def once(self):
-        await self.store.register_worker(self.worker_id, self.instance, socket.gethostname(), os.getpid(), slots=1)
+    async def _configure_slots(self, slots, additional_revisions):
+        from .execution_revisions import load_profile
+        revisions = (self.revision_ref, *additional_revisions)
+        if type(slots) is not int or not 1 <= slots <= len(revisions) <= 128:
+            raise RuntimeErrorCode('INVALID_WORKER_LIMIT')
+        if additional_revisions:
+            if not isinstance(self.store, RuntimeStore) or not self.revision_ref:
+                raise RuntimeErrorCode('WORKER_REVISION_REQUIRED')
+            baseline, agents = None, set()
+            for ref in revisions:
+                raw, name, spec, mode, secrets = await load_profile(self.store.db, self.store.scope, ref)
+                adapter = raw.get('agent_adapter', {})
+                agent = adapter.get('agent_ref')
+                if (not agent or agent in agents or mode != 'e2ag' or name != self.profile_id
+                        or spec.fingerprint() != self.spec.fingerprint() or secrets != self.secret_requests):
+                    raise RuntimeErrorCode('WORKER_REVISION_MISMATCH')
+                agents.add(agent)
+                config = encoded(dict(raw, agent_adapter=dict(adapter, agent_ref=None)))
+                if baseline is not None and config != baseline:
+                    raise RuntimeErrorCode('WORKER_REVISION_MISMATCH')
+                baseline = config
+        self._slots, self._revisions = slots, revisions
+
+    async def _claim(self):
+        await self.store.register_worker(self.worker_id, self.instance, socket.gethostname(), os.getpid(), slots=self._slots)
         from .child_capacity import from_spec as child_capacity_plan
         capacity_plan = await asyncio.to_thread(child_capacity_plan, self.spec) if isinstance(self.store, RuntimeStore) else None
-        a = await self.store.claim(self.worker_id, self.instance, profile_id=self.profile_id,recovery_policy=self.recovery_policy,
-            profile_digest=self.spec.fingerprint(),revision_ref=self.revision_ref,child_capacity=capacity_plan)
+        # Only this loop claims. Rotate after each successful response, never on a lost reply.
+        for ref in self._revisions:
+            if self.stopping: break
+            a = await self.store.claim(self.worker_id, self.instance, profile_id=self.profile_id,recovery_policy=self.recovery_policy,
+                profile_digest=self.spec.fingerprint(),revision_ref=ref,child_capacity=capacity_plan)
+            self._revisions = self._revisions[1:] + (ref,)
+            if a is not None: return a
+
+    async def once(self):
+        a = await self._claim()
         if a is None: return {'worker_id':self.worker_id,'state':'idle'}
+        return await self._execute(a)
+
+    async def _execute(self, a):
         binding = (a['run_id'], a['id'], self.worker_id, self.instance, a['epoch'])
         budget_observation_started = time.monotonic()
         run = await self.store.get(a['run_id'])
@@ -400,7 +437,8 @@ class Worker:
             query = select(runs.c.id).where(runs.c.scope == self.store.scope,
                 runs.c.state == 'reconciliation_required',
                 runs.c.input['runtime_profile'].as_string() == self.profile_id)
-            query=query.where(runs.c.input['revision_ref'].as_string()==self.revision_ref if self.revision_ref is not None else runs.c.input['revision_ref'].as_string().is_(None))
+            revision = runs.c.input['revision_ref'].as_string()
+            query=query.where(revision.in_(self._revisions) if self.revision_ref is not None else revision.is_(None))
             if self._recovery_cursor: query = query.where(runs.c.id > self._recovery_cursor)
             ids = (await c.execute(query.order_by(runs.c.id).limit(limit))).scalars().all()
         # Cycle through unresolved work; an old live/blocked batch cannot starve later runs.
@@ -416,7 +454,10 @@ class Worker:
         self.last_recovery = results
         return results
 
-    async def serve(self, *, once=False):
+    async def serve(self, *, once=False, slots=1, additional_revisions=()):
+        await self._configure_slots(slots, additional_revisions)
+        if once: self._slots = 1
+        active = set()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM,signal.SIGINT):
             try: loop.add_signal_handler(sig,lambda:setattr(self,'stopping',True))
@@ -425,6 +466,13 @@ class Worker:
             recovered_at, backoff, storage_blocked = 0, 1, False
             while not self.stopping:
                 try:
+                    if len(active) == self._slots:
+                        await asyncio.wait(active, return_when=asyncio.FIRST_COMPLETED)
+                    for task in tuple(active):
+                        if task.done():
+                            active.remove(task)
+                            task.result()
+                    if self.stopping: break
                     if storage_blocked:
                         # A successful query does not prove the local volume is writable.
                         # One small, content-addressed probe is reused across recoveries.
@@ -438,7 +486,15 @@ class Worker:
                     if time.monotonic()-recovered_at >= 5:
                         await self.recover()
                         recovered_at = time.monotonic()
-                    result = await self.once()
+                    if self._slots == 1:
+                        result = await self.once()
+                    else:
+                        attempt = await self._claim()
+                        if attempt is not None:
+                            active.add(asyncio.create_task(self._execute(attempt)))
+                            backoff = 1
+                            continue
+                        result = {'state':'idle'}
                     backoff = 1
                 except (ConnectionError, TimeoutError, OperationalError, InterfaceError):
                     if once: raise
@@ -465,10 +521,19 @@ class Worker:
                     continue
                 if once: return result
                 if result.get('state')=='idle': await asyncio.sleep(self.poll_interval)
+        except asyncio.CancelledError:
+            for task in active: task.cancel()
+            raise
         finally:
-            try: await self.store.drain(self.worker_id)
-            except (RuntimeErrorCode, OperationalError, InterfaceError, ConnectionError, TimeoutError): pass
-            for sig in (signal.SIGTERM,signal.SIGINT):
-                try: loop.remove_signal_handler(sig)
-                except (NotImplementedError,RuntimeError): pass
+            try:
+                with suppress(RuntimeErrorCode, OperationalError, InterfaceError, ConnectionError, TimeoutError):
+                    await self.store.drain(self.worker_id)
+            finally:
+                try:
+                    if active: await asyncio.gather(*active, return_exceptions=True)
+                finally:
+                    for sig in (signal.SIGTERM,signal.SIGINT):
+                        with suppress(NotImplementedError, RuntimeError):
+                            loop.remove_signal_handler(sig)
+        for task in active: task.result()
         return {'worker_id':self.worker_id,'state':'drained'}

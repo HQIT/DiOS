@@ -284,6 +284,66 @@ class DockerWorkerTests(WorkerTests):
         final=await self.store.get(r['id']);self.assertEqual(final['state'],'cancelled')
         self.assertEqual(final['attempts'][0]['remote']['runtime']['alive'],False)
         self.assertEqual((await self.adapter.observe(final['attempt_id'])).state,'absent')
+    async def test_one_worker_two_agents_renew_independently_and_drain(self):
+        from app.runtime.execution_revisions import compile_profile, load_profile
+        from app.runtime.revisions import Revisions
+        from package_admission_fixtures import admit_fixture
+        from test_adapter_admission import frozen, harness, manifest
+        from work_auth_fixtures import policy_fixture
+        item = manifest(harness(max_input_bytes=64))
+        await admit_fixture(self.db, self.scope, self.root, item)
+        barrier = self.root/'barrier'
+        barrier.mkdir(mode=0o755)
+        raw = frozen(item)
+        raw.pop('tool_channel')
+        raw['launch'] = json.loads((ROOT/'examples/runtime/fixture-profile.json').read_text())['launch']
+        raw['launch']['image'] = self.adapter.client.images.get(self.spec.image).id
+        raw['launch']['mounts'] = [{'source':str(barrier),'target':'/run/fixture'}]
+        raw['input_mount_targets'] = ['/run/fixture']
+        refs = {}
+        for agent in ('a','b','other'):
+            raw['agent_adapter']['agent_ref'] = agent
+            saved = await Revisions(self.db,self.scope).create(agent,compile_profile(raw),actor='operator')
+            refs[agent] = saved['revision']['id']
+        _, name, spec, _, _ = await load_profile(self.db,self.scope,refs['a'])
+        _, grant = policy_fixture(self.root,name,spec)
+        async def queue(key,agent,**payload):
+            value = dict(runtime_profile=name,profile_digest=spec.fingerprint(),payload=payload)
+            return (await self.store.submit(key,value,authorization=grant,revision_ref=refs[agent]))['id']
+        other = await queue('unlisted','other')
+        a = await queue('first','a',barrier=True)
+        b = await queue('second','b',delay=8)
+        p = await asyncio.create_subprocess_exec(sys.executable,'-m','app.runtime.cli',
+            '--database-url',self.url,'--scope',self.scope,'worker','--slots','2',
+            '--revision-ref',refs['a'],'--revision-ref',refs['b'],'--artifacts',str(self.provider.root),
+            '--policy-file',str(self.root/'work-policy.json'),'--poll-interval','.1',
+            stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
+        self.children.append(p)
+        status = await self.wait_state(lambda s:s['actual_concurrency']==2 or p.returncode is not None)
+        if p.returncode is not None: self.fail(await p.communicate())
+        self.assertEqual(status['registered_slots'],2)
+        self.assertEqual([w['pid'] for w in status['workers']],[p.pid])
+        self.assertEqual({x['run_id'] for x in status['attempts']},{a,b})
+        queued = await queue('next','a')
+        async with asyncio.timeout(20):
+            while (current := await self.store.get(b))['state'] in {'executing','validating'}:
+                await asyncio.sleep(.1)
+        self.assertEqual(current['state'],'succeeded')
+        attempt = current['attempts'][0]
+        self.assertGreater(attempt['lease_until'],attempt['started_at']+64)
+        self.assertEqual((await self.store.get(a))['state'],'executing')
+        next_b = await queue('next-b','b',delay=.1)
+        async with asyncio.timeout(10):
+            while (await self.store.get(next_b))['state'] != 'succeeded':
+                await asyncio.sleep(.1)
+        self.assertEqual((await self.store.get(queued))['attempts'],[])
+        p.send_signal(signal.SIGTERM)
+        (barrier/'release').touch()
+        out,err = await asyncio.wait_for(p.communicate(),20)
+        self.assertEqual(p.returncode,0,(out,err))
+        self.assertEqual((await self.store.get(a))['state'],'succeeded')
+        for run in (queued,other):
+            self.assertEqual((await self.store.get(run))['attempts'],[])
     async def test_docker_crash_incomplete_and_evidence_failure(self):
         for mode,code in [('crash','PROCESS_EXITED'),('incomplete','RESULT_INCOMPLETE'),('insufficient','EVIDENCE_INSUFFICIENT')]:
             await self.submit(mode,mode=mode)

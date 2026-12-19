@@ -169,6 +169,62 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
         await other.reject_unlaunched((second["id"], pending["id"], *right, pending["epoch"]), "PROFILE_CHANGED")
         self.assertEqual((await other.get(second["id"]))["state"], "failed")
 
+    async def supervised_worker(self):
+        item = manifest(harness())
+        await admit_fixture(self.db, self.scope, self.root, item)
+        raw = frozen(item)
+        raw.pop("tool_channel")
+        refs = []
+        for agent in ("a", "b", "changed"):
+            raw["agent_adapter"]["agent_ref"] = agent
+            if agent == "changed":
+                # Same launch digest but different capability requirements.
+                raw["agent_adapter"]["requires"] = []
+            saved = await Revisions(self.db, self.scope).create(agent, compile_profile(raw), actor="operator")
+            refs.append(saved["revision"]["id"])
+        _, name, spec, _, _ = await load_profile(self.db, self.scope, refs[0])
+        policy, grant = policy_fixture(self.root, name, spec)
+        profile = dict(runtime_profile=name, profile_digest=spec.fingerprint(), payload={})
+        runs = [await self.store.submit(ref, profile, authorization=grant, revision_ref=ref) for ref in refs]
+        adapter = FakeAdapter()
+        adapter.bind_attempt = lambda attempt: adapter
+        worker = Worker(self.store, adapter, name, spec, LocalArtifacts(self.root / "artifacts"),
+                        revision_ref=refs[0], authorization_verifier=WorkAuthorizationVerifier(self.store, policy))
+        return worker, refs, runs
+
+    async def test_worker_slots_require_identical_configuration_and_once_claims_one(self):
+        worker, refs, runs = await self.supervised_worker()
+        for slots, ref in ((0, refs[1]), (3, refs[1]), (2, refs[0]), (2, refs[2])):
+            with self.assertRaisesRegex(RuntimeErrorCode, "INVALID_WORKER_LIMIT|WORKER_REVISION_MISMATCH"):
+                await worker.serve(once=True, slots=slots, additional_revisions=[ref])
+        result = await worker.serve(once=True, slots=2, additional_revisions=[refs[1]])
+        self.assertEqual((result["id"], result["state"]), (runs[0]["id"], "succeeded"))
+        for run in runs[1:]:
+            self.assertEqual((await self.store.get(run["id"]))["attempts"], [])
+
+    async def test_fatal_slot_error_drains_the_other_agent_before_raising(self):
+        worker, refs, runs = await self.supervised_worker()
+        ready, drained = asyncio.Event(), asyncio.Event()
+        start, drain = worker.adapter.start, self.store.drain
+
+        async def launch(handle, spec):
+            if spec.environment["DIOS_RUN_ID"] == runs[0]["id"]:
+                await ready.wait()
+                raise PermissionError("launch denied")
+            ready.set()
+            await drained.wait()
+            return await start(handle, spec)
+
+        async def stop_claiming(worker_id):
+            await drain(worker_id)
+            drained.set()
+
+        worker.adapter.start, self.store.drain = launch, stop_claiming
+        with self.assertRaisesRegex(PermissionError, "launch denied"):
+            await asyncio.wait_for(worker.serve(slots=2, additional_revisions=[refs[1]]), 10)
+        self.assertEqual((await self.store.get(runs[0]["id"]))["state"], "reconciliation_required")
+        self.assertEqual((await self.store.get(runs[1]["id"]))["state"], "succeeded")
+
     async def test_managed_retry_binds_new_instance_and_recovers_original_exit(self):
         item = manifest(harness())
         await admit_fixture(self.db, self.scope, self.root, item)
