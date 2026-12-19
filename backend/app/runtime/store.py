@@ -99,7 +99,7 @@ class RuntimeStore:
     async def submit(self, key, value, *, authorization=None, submission_digest=None, admission_guard=None, parent_binding=None, revision_ref=None, deployment_id=None, deployment_rollout_id=None):
         identifier(key)
         if not isinstance(value, dict): raise RuntimeErrorCode("INVALID_ARGUMENT")
-        if {'revision_ref','revision_digest','package_admissions'}.intersection(value):raise RuntimeErrorCode('REVISION_BINDING_SERVER_OWNED')
+        if {'revision_ref','revision_digest','package_admissions','agent_ref'}.intersection(value):raise RuntimeErrorCode('REVISION_BINDING_SERVER_OWNED')
         if {'deployment_id','deployment_rollout_id'}.intersection(value):raise RuntimeErrorCode('DEPLOYMENT_BINDING_SERVER_OWNED')
         if deployment_id is not None:
             identifier(deployment_id)
@@ -224,7 +224,10 @@ class RuntimeStore:
             if profile_digest is not None:
                 query=query.where(runs.c.input['profile_digest'].as_string()==profile_digest)
             query=query.where(runs.c.input['revision_ref'].as_string()==revision_ref if revision_ref is not None else runs.c.input['revision_ref'].as_string().is_(None))
-            from .capacity import admit_query
+            from .capacity import admit_query, occupied_agents
+            if revision_ref is not None:
+                agent = runs.c.input['agent_ref'].as_string()
+                query = query.where(agent.is_(None) | agent.not_in(occupied_agents(self.scope)))
             query = await admit_query(c, self.scope, query, child_capacity)
             query = await budget_query(c, self.scope, query, now)
             from .consumption import admit_query as consumption_query, bind as reserve_consumption

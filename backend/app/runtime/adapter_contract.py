@@ -52,7 +52,9 @@ def require_adapter(raw, lock, *, payload=_NO_INPUT):
     if (
         len(packages) != 1
         or not isinstance(request, dict)
-        or set(request) != {"package", "contract_version", "requires"}
+        or set(request) != {"agent_ref", "package", "contract_version", "requires"}
+        or not isinstance(request["agent_ref"], str)
+        or not NAME.fullmatch(request["agent_ref"])
         or not isinstance(raw.get("governance"), dict)
         or raw["governance"].get("mode") != "e2ag"
     ):
