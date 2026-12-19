@@ -311,6 +311,41 @@ class DockerWorkerTests(WorkerTests):
         _,err=await asyncio.wait_for(p.communicate(),20);self.assertEqual(p.returncode,0,err)
         self.assertEqual((await self.store.get(r['id']))['state'],'succeeded')
         self.assertEqual((await Lifecycle(self.db,self.scope).status())['queued_runs'],1)
+    async def test_managed_controls_fence_stale_owners_and_replaced_processes(self):
+        from app.runtime.adapter import bind_attempt
+        handle = 'rt-' + uuid4().hex
+        attempt = dict(id='a1', run_id='run', worker_id='worker', worker_instance='owner', epoch=1,
+                       remote={'runtime_instance_id': handle}, process_instance=None)
+        spec = replace(self.spec, command=('python', '-c', 'import time; time.sleep(60)'))
+        active = bind_attempt(self.adapter, attempt)
+        original = await active.start(handle, spec)
+        attempt['process_instance'] = original.process_instance
+        stale = bind_attempt(self.adapter, dict(attempt, epoch=0))
+        other = bind_attempt(self.adapter, dict(attempt, id='a2', worker_instance='next'))
+        with self.assertRaisesRegex(RuntimeErrorCode, 'PROCESS_CHANGED'):
+            await bind_attempt(self.adapter, dict(attempt, process_instance=None)).stop(handle, 0)
+        for caller in (stale, other, self.adapter):
+            with self.assertRaisesRegex(RuntimeErrorCode, 'STALE_OWNER'):
+                await caller.stop(handle, 0)
+        self.assertTrue((await active.observe(handle)).alive)
+        await active.stop(handle, 0)
+        with self.assertRaisesRegex(RuntimeErrorCode, 'STALE_OWNER'):
+            await stale.remove(handle)
+        await bind_attempt(self.adapter, attempt).remove(handle)
+
+        # Same name and owner, different native process.
+        replacement = bind_attempt(self.adapter, dict(attempt, process_instance=None))
+        second = await replacement.start(handle, spec)
+        self.assertNotEqual(original.process_instance, second.process_instance)
+        with self.assertRaisesRegex(RuntimeErrorCode, 'PROCESS_CHANGED'):
+            await active.stop(handle, 0)
+        self.assertTrue((await replacement.observe(handle)).alive)
+        await replacement.stop(handle, 0)
+        with self.assertRaisesRegex(RuntimeErrorCode, 'PROCESS_CHANGED'):
+            await active.remove(handle)
+        await replacement.remove(handle)
+        self.assertEqual((await self.adapter.observe(handle)).state, 'absent')
+
     async def test_docker_service_identity_resources_logs_stop_cleanup_and_scope(self):
         handle=str(uuid4());spec=replace(self.spec,kind='service',command=('python','-u','-c',
             "import time;print('service ready',flush=True);time.sleep(30)"))

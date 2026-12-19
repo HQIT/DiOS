@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import test_runtime_capacity as fixtures
+from app.runtime.adapter import bind_attempt
 from app.runtime.authorization import authorize_work
 from app.runtime.capacity import queue_status
 from app.runtime.database import Database, RuntimeErrorCode
@@ -190,6 +191,9 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeErrorCode, "RUNTIME_BINDING_NOT_FOUND"):
             await self.store.report(*binding, 1, "preparing", remote={"launch": {"handle": first["id"]}})
         adapter = FakeAdapter()
+        with self.assertRaisesRegex(RuntimeErrorCode, "RUNTIME_CONTROL_UNSUPPORTED"):
+            bind_attempt(adapter, first)
+        adapter.bind_attempt = lambda attempt: adapter
         async def observe(obs):
             await self.store.observe_process(binding, obs, adapter=adapter.name, boot_id="boot")
         await self.store.report(*binding, 1, "preparing", remote={"launch": {"handle": old, "adapter": adapter.name}})

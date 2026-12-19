@@ -6,6 +6,7 @@ import socket
 import os
 from uuid import uuid4
 from .database import RuntimeErrorCode
+from .adapter import bind_attempt
 from .store import digest,TERMINAL,runtime_handle
 from .worker_identity import PROTOCOL
 from .reconciliation import reconcile_run
@@ -94,6 +95,7 @@ class RemoteRuntimeStore:
             try:
                 run=await self.get(run_id);a=run['attempts'][0]
                 # Fenced, governed orphan workloads cannot keep executing offline.
+                adapter=bind_attempt(worker.adapter, a)
                 launch=a['remote'].get('launch',{})
                 handle=runtime_handle(a)
                 if launch.get('adapter')==worker.adapter.name and launch.get('handle')==handle:
@@ -101,9 +103,9 @@ class RemoteRuntimeStore:
                     if obs.handle!=handle:raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
                     if obs.alive:
                         if a['process_instance'] and a['process_instance']!=obs.process_instance:raise RuntimeErrorCode('PROCESS_CHANGED')
-                        await worker.adapter.stop(handle)
+                        await adapter.stop(handle)
                 current=await reconcile_run(self,worker.adapter,worker.artifacts,run_id,output_limit=worker.output_limit,verifier=self.verifier)
-                if current['state'] in TERMINAL:await worker.adapter.remove(handle)
+                if current['state'] in TERMINAL:await adapter.remove(handle)
                 result.append({'run_id':run_id,'state':current['state']})
             except (RuntimeErrorCode,ConnectionError,TimeoutError) as exc:
                 result.append({'run_id':run_id,'error':getattr(exc,'code','OBSERVATION_UNAVAILABLE')})

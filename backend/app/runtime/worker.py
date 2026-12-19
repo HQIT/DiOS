@@ -9,7 +9,7 @@ import signal
 import socket
 import time
 from uuid import uuid4
-from .adapter import LaunchSpec, Mount, RuntimeAdapter
+from .adapter import LaunchSpec, Mount, RuntimeAdapter, bind_attempt
 from .artifacts import LocalArtifacts
 from .bridge import JsonlBridge
 from .database import RuntimeErrorCode
@@ -155,6 +155,7 @@ class Worker:
             await identity_wait(check,maintain=maintain_authority,suspend=suspend_identity,resume=resume_identity,
                 timeout=min(60,self.timeout-(time.monotonic()-started) if started is not None else 15))
         try:
+            adapter = bind_attempt(self.adapter, a)
             await authorized('execute')
             from .execution_isolation import from_spec as isolation_from_spec
             if isolation_from_spec(self.spec) and self.adapter.name!='local-docker-v1':
@@ -243,7 +244,7 @@ class Worker:
             await self.store.heartbeat(*binding)
             if budget_deadline is not None and time.monotonic() >= budget_deadline:
                 raise RuntimeErrorCode('RUN_BUDGET_EXHAUSTED')
-            observation = await self.adapter.start(handle,spec)
+            observation = await adapter.start(handle,spec)
             await observe(observation)
             started, heartbeat_at = time.monotonic(), time.monotonic()
             code = None
@@ -272,13 +273,13 @@ class Worker:
                         except Exception as exc:
                             code=exc.code if isinstance(exc,RuntimeErrorCode) else 'WORK_AUTHORIZATION_UNAVAILABLE'
                             # Offline execution is disabled for governed work. Preserve exit output.
-                            observation=await self.adapter.stop(handle)
+                            observation=await adapter.stop(handle)
                             await observe(observation)
                             continue
                     await self.store.heartbeat(*binding)
                     heartbeat_at = time.monotonic()
                 if code or cancelled or revoked or budget_expired or time.monotonic()-started >= self.timeout:
-                    observation = await self.adapter.stop(handle)
+                    observation = await adapter.stop(handle)
                     await observe(observation)
                     code = code or ('AUTH_REVOKED' if revoked else 'RUN_BUDGET_EXHAUSTED' if budget_expired else 'PROCESS_DEADLINE_EXCEEDED')
                 else:
@@ -310,7 +311,7 @@ class Worker:
                             await report(phase,usage=batch)
                             usage_cursor+=len(batch)
                 if code and observation.alive:
-                    observation = await self.adapter.stop(handle)
+                    observation = await adapter.stop(handle)
                     await observe(observation)
                     logs = await self.adapter.logs(handle,self.output_limit)
                 if not observation.alive:
@@ -354,7 +355,7 @@ class Worker:
                             blob = await asyncio.to_thread(self.artifacts.put,[encoded(bridge.result)])
                             await self.store.complete(*binding,self.artifacts,blob.key,JsonlBridge.validate)
                     # Explicit cleanup follows durable terminal state and raw-output retention.
-                    await self.adapter.remove(handle)
+                    await adapter.remove(handle)
                     return await self.store.get(a['run_id'])
                 await relay_reports(self.store, self.spool)
                 await asyncio.sleep(self.poll_interval)
@@ -369,7 +370,7 @@ class Worker:
                 else 'STORAGE_FULL' if isinstance(exc,OSError) and exc.errno in {errno.ENOSPC,errno.EDQUOT}
                 else 'RUNTIME_OBSERVATION_UNAVAILABLE')
             try:
-                observed = await self.adapter.stop(handle) if run['input'].get('work_authorization_ref') or budget else await self.adapter.observe(handle)
+                observed = await adapter.stop(handle) if run['input'].get('work_authorization_ref') or budget else await self.adapter.observe(handle)
                 if not observed.alive and observed.state in {'exited','dead'}:
                     saved_logs = await self.adapter.logs(handle,self.output_limit)
                     await asyncio.to_thread(self.receipts.save,a,observed,saved_logs,
