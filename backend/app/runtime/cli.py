@@ -261,6 +261,9 @@ async def execute(args):
                 async with db.read(args.scope) as c:active=await deployment_row(c,args.scope,deployment_id)
                 if active['state'] not in {'ready','pending'} or active['active_revision_id'] is None:raise RuntimeErrorCode('DEPLOYMENT_NOT_READY')
                 args.revision_ref=active['active_revision_id']
+            extra_revisions = ()
+            if args.command == 'worker' and isinstance(args.revision_ref, list):
+                args.revision_ref, *extra_revisions = args.revision_ref
             if args.revision_ref:
                 from .execution_revisions import load_profile
                 _,profile_id,spec,mode,secret_requests=await load_profile(db,args.scope,args.revision_ref)
@@ -280,6 +283,7 @@ async def execute(args):
             from .a2a_profile import A2AProfile
             if isinstance(spec,A2AProfile):
                 from .a2a_worker import A2AWorker
+                if extra_revisions or args.slots != 1:raise RuntimeErrorCode('INVALID_WORKER_LIMIT')
                 if args.tools_file or args.approvers_file or args.tool_gateway_file:
                     raise RuntimeErrorCode('A2A_REMOTE_TOOL_CONTROL_UNAVAILABLE')
                 runner=A2AWorker(store,profile_id,spec,artifacts,policy,secret_resolver=secrets,
@@ -303,7 +307,7 @@ async def execute(args):
                 authorization_verifier=WorkAuthorizationVerifier(store,policy) if mode=='e2ag' else None,
                 secret_requests=secret_requests,
                 secret_resolver=secrets,tool_gate=tool_gate,remote_tools=remote_tools,revision_ref=args.revision_ref)
-            return await runner.serve(once=args.once)
+            return await runner.serve(once=args.once, slots=args.slots, additional_revisions=extra_revisions)
         if args.command == 'credential':
             from .worker_credentials import WorkerCredentials
             service=WorkerCredentials(store,None,None,'unused')
@@ -521,9 +525,11 @@ def main(argv=None):
     enqueue_source=enqueue.add_mutually_exclusive_group(required=True)
     enqueue_source.add_argument('--profile');enqueue_source.add_argument('--revision-ref');enqueue_source.add_argument('--deployment-id')
     enqueue.add_argument('--key',required=True);enqueue.add_argument('--file')
-    worker=commands.add_parser('worker',help='run an independent one-slot Worker using an explicit trusted profile')
+    worker=commands.add_parser('worker',help='run an independent Worker using an explicit trusted profile')
     worker_source=worker.add_mutually_exclusive_group(required=True)
-    worker_source.add_argument('--profile');worker_source.add_argument('--revision-ref')
+    worker_source.add_argument('--profile');worker_source.add_argument('--revision-ref', action='append',
+        help='repeat for frozen revisions differing only in agent_ref')
+    worker.add_argument('--slots',type=int,default=1,help='local concurrent attempts, one per distinct managed Agent')
     worker.add_argument('--artifacts',required=True)
     worker.add_argument('--once',action='store_true');worker.add_argument('--timeout',type=float,default=300)
     worker.add_argument('--poll-interval',type=float,default=.25)
