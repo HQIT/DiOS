@@ -96,7 +96,8 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
             raise RuntimeErrorCode('STALE_OWNER')
         adapter = bind_attempt(adapter, a)
         if not stopping:
-            from .managed_result import confirm_managed_result, finish_instance, validate_snapshot
+            from .managed_result import confirm_managed_result, validate_snapshot
+            from .managed_instance import release_instance
             query = getattr(adapter, 'get_result', None)
             if not callable(query) or not a['session_id']: return run
             snapshot = await asyncio.wait_for(query(handle, a['session_id']), timeout=5)
@@ -110,7 +111,7 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
                 if bridge.session_id != a['session_id']: raise RuntimeErrorCode('SESSION_CHANGED')
                 await confirm_managed_result(store, run, a, provider, snapshot, frame=bridge.result,
                     verifier=verifier, recover=True)
-                await finish_instance(store, adapter, a)
+                await release_instance(store, adapter, a)
                 return await store.get(run_id)
             if snapshot.get('status') != 'failed': return run
             validate_snapshot(run, a, snapshot)

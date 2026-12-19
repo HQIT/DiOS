@@ -20,7 +20,12 @@ def occupied_agents(scope):
         .select_from(attempts.join(owner, attempts.c.run_id == owner.c.id))
         .where(
             owner.c.scope == scope,
-            attempts.c.state.in_(OCCUPIED),
+            attempts.c.state.in_(OCCUPIED) | (
+                (attempts.c.state == "completed")
+                & attempts.c.remote["managed_receipt"].as_string().is_not(None)
+                & (attempts.c.remote["disposition"].as_string().is_(None)
+                   | (attempts.c.remote["disposition"].as_string() == "retiring"))
+            ),
             owner.c.input["revision_ref"].as_string().is_not(None),
             ref.is_not(None),
         )

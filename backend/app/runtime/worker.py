@@ -275,10 +275,19 @@ class Worker:
                     blob = await asyncio.to_thread(self.artifacts.put,[data])
                     await self.store.retain_output(binding,self.artifacts,blob.key,kind)
         try:
+            previous = None
+            if (managed_result and raw.get('instance_policy') and not spec.mounts
+                    and not self.secret_requests and not channel
+                    and callable(getattr(adapter, 'release', None)) and callable(getattr(adapter, 'reuse', None))):
+                from .managed_instance import take_instance, reuse_instance
+                reserved = await take_instance(self, binding, run['input']['revision_ref'])
+                if reserved:
+                    a, previous = reserved
+                    handle, adapter = runtime_handle(a), bind_attempt(self.adapter, a)
             # Save launch intent before touching the execution backend.
             sequence += 1
             last_receipt = await enqueue_report(self.store,self.spool,binding,sequence,'preparing',
-                authorization_epoch=a['authorization_epoch'],remote={
+                authorization_epoch=a['authorization_epoch'],remote=None if previous else {
                 'launch':{'handle':handle,'adapter':self.adapter.name,'profile_id':self.profile_id,
                           'profile_digest':self.spec.fingerprint(),'worker_boot_id':self.boot_id,
                           **({'managed_result':True} if managed_result else {})}})
@@ -289,7 +298,8 @@ class Worker:
             await self.store.heartbeat(*binding)
             if budget_deadline is not None and time.monotonic() >= budget_deadline:
                 raise RuntimeErrorCode('RUN_BUDGET_EXHAUSTED')
-            observation = await adapter.start(handle,spec)
+            observation = (await asyncio.wait_for(reuse_instance(self, adapter, previous, spec, binding), min(5, self.timeout)) if previous
+                           else await adapter.start(handle, spec))
             await observe(observation)
             started, heartbeat_at = time.monotonic(), time.monotonic()
             code = None
@@ -357,7 +367,8 @@ class Worker:
                             usage_cursor+=len(batch)
                 if (managed_result and observation.alive and not (code or revoked or cancelled)
                         and bridge.result is not None):
-                    from .managed_result import confirm_managed_result, finish_instance
+                    from .managed_result import confirm_managed_result
+                    from .managed_instance import release_instance
                     bridge.feed(logs.stdout, final=True)
                     snapshot = await read_runtime(lambda: asyncio.wait_for(
                         adapter.get_result(handle, bridge.session_id), min(5, self.timeout)))
@@ -383,7 +394,7 @@ class Worker:
                     if channel:
                         await channel.close()
                         channel = None
-                    await finish_instance(self.store, adapter, attempt)
+                    await release_instance(self.store, adapter, attempt)
                     return await self.store.get(a['run_id'])
                 if code and observation.alive:
                     observation = await adapter.stop(handle)
@@ -454,6 +465,10 @@ class Worker:
                 if isinstance(exc, RuntimeErrorCode):
                     return await self.store.get(a['run_id'])
                 raise
+            if previous and started is None:
+                # The transfer may not have happened. Never stop through an uncertain binding.
+                await self.store.mark_unknown(binding, exception_code)
+                return await self.store.get(a['run_id'])
             try:
                 observed = await adapter.stop(handle) if run['input'].get('work_authorization_ref') or budget else await self.adapter.observe(handle)
                 if not observed.alive and observed.state in {'exited','dead'}:
@@ -481,6 +496,8 @@ class Worker:
         await relay_reports(self.store, self.spool)
         if self.tool_gate:self.last_tool_recovery=await self.tool_gate.recover_pending(self.profile_id,limit)
         await self.store.expire()
+        from .managed_instance import maintain_instances
+        await maintain_instances(self, limit)
         async with self.store.db.read(self.store.scope) as c:
             query = select(runs.c.id).where(runs.c.scope == self.store.scope,
                 runs.c.state == 'reconciliation_required',
@@ -579,6 +596,9 @@ class Worker:
             finally:
                 try:
                     if active: await asyncio.gather(*active, return_exceptions=True)
+                    if self.stopping and isinstance(self.store, RuntimeStore):
+                        from .managed_instance import maintain_instances
+                        await maintain_instances(self, len(self._revisions))
                 finally:
                     for sig in (signal.SIGTERM,signal.SIGINT):
                         with suppress(NotImplementedError, RuntimeError):

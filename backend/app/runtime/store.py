@@ -348,7 +348,8 @@ class RuntimeStore:
                 # Only observe_process can supply managed lifecycle evidence.
                 if not isinstance(remote, dict) or 'runtime_instance_id' in remote:
                     raise RuntimeErrorCode('INVALID_REPORT')
-                if run['input'].get('agent_ref') and ('runtime' in remote or 'launch' in a['remote']):
+                if run['input'].get('agent_ref') and ('launch' in a['remote'] or
+                        {'runtime','managed_receipt','managed_artifact_id','managed_digest','disposition','idle_until','previous_attempt_id'} & remote.keys()):
                     raise RuntimeErrorCode('INVALID_REPORT')
                 if 'runtime_instance_id' in a['remote']:
                     launch = remote.get('launch')

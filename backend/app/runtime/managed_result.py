@@ -60,12 +60,3 @@ def replay(attempt, proof):
     if not remote.get("managed_artifact_id") or any(remote.get(k) != v for k, v in proof.items()):
         raise RuntimeErrorCode("RESULT_CONFLICT")
     return remote["managed_artifact_id"]
-
-
-async def finish_instance(store, adapter, attempt):
-    handle = runtime_handle(attempt)
-    stopped = await adapter.stop(handle)
-    if (stopped.handle != handle or stopped.process_instance != attempt["process_instance"]
-            or stopped.alive or stopped.state not in {"exited", "dead"}):
-        raise RuntimeErrorCode("PROCESS_EXIT_NOT_CONFIRMED")
-    await adapter.remove(handle)
