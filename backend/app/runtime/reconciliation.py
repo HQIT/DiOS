@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from .adapter import bind_attempt
 from .authorization import authorize_work
 from .bridge import JsonlBridge
 from .database import RuntimeErrorCode
@@ -85,13 +86,45 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
     if observation.handle != handle: raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
     if a['process_instance'] and observation.process_instance and a['process_instance'] != observation.process_instance:
         raise RuntimeErrorCode('PROCESS_CHANGED')
-    if observation.alive: return run
+    managed = launch.get('managed_result') is True
+    stopping = run['cancel_requested'] or run['revoked']
+    stop_failure = None
+    if observation.alive:
+        if not (managed or stopping) or 'runtime_instance_id' not in a['remote']: return run
+        if not a['process_instance'] or not observation.process_instance: return run
+        if a['state'] != 'result_unknown' or run['epoch'] != a['epoch'] + 1:
+            raise RuntimeErrorCode('STALE_OWNER')
+        adapter = bind_attempt(adapter, a)
+        if not stopping:
+            from .managed_result import confirm_managed_result, finish_instance, validate_snapshot
+            query = getattr(adapter, 'get_result', None)
+            if not callable(query) or not a['session_id']: return run
+            snapshot = await asyncio.wait_for(query(handle, a['session_id']), timeout=5)
+            if not isinstance(snapshot, dict): raise RuntimeErrorCode('RESULT_FORMAT_INVALID')
+            if snapshot.get('status') == 'completed':
+                logs = await adapter.logs(handle, output_limit)
+                if logs.truncated or len(logs.stdout) > output_limit:
+                    raise RuntimeErrorCode('OUTPUT_LIMIT_EXCEEDED')
+                bridge = JsonlBridge()
+                bridge.feed(logs.stdout, final=True)
+                if bridge.session_id != a['session_id']: raise RuntimeErrorCode('SESSION_CHANGED')
+                await confirm_managed_result(store, run, a, provider, snapshot, frame=bridge.result,
+                    verifier=verifier, recover=True)
+                await finish_instance(store, adapter, a)
+                return await store.get(run_id)
+            if snapshot.get('status') != 'failed': return run
+            validate_snapshot(run, a, snapshot)
+            stop_failure = 'AGENT_EXECUTION_REJECTED'
+        observation = await adapter.stop(handle)
+        if observation.handle != handle: raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
+        if observation.process_instance != a['process_instance']: raise RuntimeErrorCode('PROCESS_CHANGED')
+        if observation.alive or observation.state not in {'exited', 'dead'}: return run
     receipts = ExitReceipts(provider, store.scope)
     receipt = await asyncio.to_thread(receipts.load, a)
     if observation.state in {'exited', 'dead'}:
         logs = await adapter.logs(handle, output_limit)
         receipt = await asyncio.to_thread(receipts.save, a, observation, logs,
-            failure=receipt['failure'] if receipt else None)
+            failure=stop_failure or (receipt['failure'] if receipt else None))
     elif observation.state != 'absent':
         return run
     if receipt is None: return run
@@ -120,6 +153,8 @@ async def reconcile_run(store, adapter, provider, run_id, *, output_limit=1024*1
     if a['session_id'] and bridge.session_id != a['session_id']:
         raise RuntimeErrorCode('SESSION_CHANGED')
     if not failure and not run['cancel_requested'] and not run['revoked']:
+        # An exit cannot turn an unverified independent receipt into a success.
+        if managed: return run
         await authorize_work(store, run, a, 'accept_result', session_id=bridge.session_id, verifier=verifier)
         result_key = (await asyncio.to_thread(provider.put, [encoded(bridge.result)])).key
     try:
