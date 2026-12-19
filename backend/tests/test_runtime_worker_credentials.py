@@ -154,6 +154,45 @@ class WorkerCredentialTests(unittest.IsolatedAsyncioTestCase):
             await c.execute(grants.update().where(grants.c.attempt_id==self.f.attempt['id']).values(expires_at=0))
         with self.assertRaisesRegex(RuntimeErrorCode,'EXECUTION_GRANT_EXPIRED'):await self.issue()
 
+    async def test_grant_expires_during_policy_wait(self):
+        from app.runtime import worker_credentials
+        from app.runtime.work_auth_schema import grants
+        async with self.f.db.transaction(self.f.scope) as c:
+            now=await self.f.db.now(c)
+            await c.execute(grants.update().where(grants.c.attempt_id==self.f.attempt['id']).values(expires_at=now+10))
+        admit=worker_credentials.admit
+        def delayed(*args):
+            decision=admit(*args)
+            clock.return_value=now+10
+            return decision
+
+        with patch.object(self.f.db,'now',return_value=now) as clock, patch.object(worker_credentials,'admit',delayed):
+            with self.assertRaisesRegex(RuntimeErrorCode,'EXECUTION_GRANT_EXPIRED'):await self.issue()
+        envelope,first=await self.issue()
+        self.assertEqual(first['version'],1)
+        with patch.object(self.f.db,'now',return_value=now) as clock, patch.object(worker_credentials,'admit',delayed):
+            with self.assertRaisesRegex(RuntimeErrorCode,'EXECUTION_GRANT_EXPIRED'):await self.exchange(envelope)
+            clock.return_value=now
+            with self.assertRaisesRegex(RuntimeErrorCode,'EXECUTION_GRANT_EXPIRED'):
+                await self.service.authorize(self.fixture.cert,time.time()+3600,self.envelope('describe',{},first['access_token']))
+
+    async def test_renewal_rolls_back_if_credential_expires_during_audit(self):
+        from app.runtime import worker_credentials
+        _,first=await self.issue()
+        renewal=self.envelope('credentials.renew',{'nonce':secrets.token_urlsafe(32),'expected_version':1},first['access_token'])
+        async with self.f.db.transaction(self.f.scope) as c:
+            now=await self.f.db.now(c)
+            await c.execute(rows.update().where(rows.c.id==first['credential_id']).values(expires_at=now+10))
+        audit=worker_credentials.audit
+        async def delayed(*args):
+            await audit(*args)
+            clock.return_value=now+10
+
+        with patch.object(self.f.db,'now',return_value=now) as clock, patch.object(worker_credentials,'audit',delayed):
+            with self.assertRaisesRegex(RuntimeErrorCode,'WORKER_CREDENTIAL_EXPIRED'):await self.exchange(renewal)
+        async with self.f.db.read(self.f.scope) as c:
+            self.assertEqual((await c.execute(select(rows.c.version).where(rows.c.id==first['credential_id']))).scalar_one(),1)
+
     async def test_old_token_grace_is_bounded_and_cannot_rotate_again(self):
         _,first=await self.issue()
         envelope=self.envelope('credentials.renew',{'nonce':secrets.token_urlsafe(32),'expected_version':1},first['access_token'])
