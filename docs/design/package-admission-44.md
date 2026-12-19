@@ -78,7 +78,7 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 
 受管实例创建时，Docker 后端把实例、Run、Attempt、Worker 身份与原执行代次的绑定摘要写入容器标签。停止和删除前，后端核对该摘要、容器 ID 与进程启动时间，对已核验的容器 ID 操作。远端 Worker 对账与终态清理命令沿用原绑定。E2AG 授权和控制面所有权裁决仍由 DiOS 负责。
 
-旧代次、无绑定请求、进程证据缺失或同名替换均拒绝控制。缺少绑定能力的后端在启动前拒绝受管任务。升级前须排空带实例 ID 但没有绑定标签的旧容器。现有 Docker 后端仅支持按需启动，禁止原地重启容器或将其转给下一次执行。
+旧代次、无绑定请求、进程证据缺失或同名替换均拒绝控制。缺少绑定能力的后端在启动前拒绝受管任务。升级前须排空带实例 ID 但没有绑定标签的旧容器。默认 `local-docker-v1` 后端仅支持按需启动，禁止原地重启容器或将其转给下一次执行。
 
 ### 实例复用
 
@@ -87,6 +87,17 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 本地受信后端须按原绑定执行 `release(handle, session_id, receipt)`，返回与 Run、Attempt、会话和结果回执一致的 `released` 证明。Worker 复核原进程空闲后才解除 Agent 占用。清理失败时按原绑定停止并移除实例，销毁未确认时继续占用，保留已确认结果。
 
 下一次领取重新核验 E2AG 授权。复用仅限原作用域、节点、后端、Agent、配置版本、主体、操作者和策略。新绑定上的 `reuse(handle, spec, previous)` 须原子核对原所有者与进程，隔离会话和工作数据，再接受本次输入。超期、撤权和停领触发回收。原 Attempt 标识与启动绑定随移交预留一并入库。移交不明时保留占用，等待对账。[定向用例](../../backend/tests/test_managed_instance.py)使用受控测试后端。
+
+### 受管常驻执行
+
+本地 Docker Worker 通过冻结配置显式启用。默认按需路径保持不变。
+
+1. 使用通过准入的 [Adapter 声明](https://github.com/HQIT/DiAgent/blob/2d571a78eb848cf61523511600e6fce2c05edbb5/schema/dsh-resident-adapter.json)和对应镜像。`agent_adapter.requires` 在原有能力上增加 `task-result-v2` 与 `resident-jsonl-v1`，设置 `"instance_policy":{"mode":"resident"}`。通过 `launch.command` 传入 `["--resident"]`，镜像入口支持 `--control`。控制目录使用实例独占的临时文件系统。仅允许固定模型、无工具的文本任务，禁用挂载、Secret 和子任务。
+2. 在 E2AG 受信策略的 `profiles.<profile_id>` 或对应版本中设置 `work_scope`，例如 `"work_scope":"project-a"`。每个隔离范围必须使用独立标识。当前粒度为策略配置，提示词中的客户或工作名称不会切换范围。缺少范围或请求自行传入 `work_scope_digest` 时拒绝执行。
+3. Worker 在启动和移交前核验授权。相同主体、操作者、Agent、版本、策略和范围内，Adapter 保留内部对话，按 Attempt 独立绑定会话及回执。原所有者在移交后不能继续控制实例。范围变化时先确认旧容器已移除，再启动新容器。销毁后上下文随实例释放。
+4. Worker 通过本地 Docker 执行镜像控制入口，查询结果、释放或停止。恢复沿用已有回执与进程核验，禁止因入账中断重发提示。停领后按原绑定回收实例。
+
+[定向联验](../../backend/tests/test_resident_docker.py)使用本地已构建的受管任务镜像和隔离网络中的固定响应模型。在 Linux 的 `backend` 目录设置 `DIOS_TEST_DSH_IMAGE` 为本地镜像引用，运行 `DIOS_TEST_DOCKER=1 PYTHONPATH=.:tests:../sdk/python/src python -m unittest -v test_resident_docker`。同一 Agent 连续执行 A、A、B 三次，检查第二次携带 A 的上下文、入账恢复不重复调用模型、第三次更换进程且不带 A 的内容。
 
 ## 停止与结果裁决
 

@@ -16,7 +16,8 @@ from .store import digest
 FORMAT = "dios-execution-profile-v1"
 
 
-def adapter_descriptor(bridge):
+def adapter_descriptor(raw):
+    bridge = raw["bridge"]
     names = {
         "jsonl-v1": (
             "local-docker-v1",
@@ -27,6 +28,8 @@ def adapter_descriptor(bridge):
     if bridge not in names:
         raise RuntimeErrorCode("BRIDGE_UNSUPPORTED")
     name, files = names[bridge]
+    if "resident-jsonl-v1" in raw.get("agent_adapter", {}).get("requires", []):
+        name, files = "resident-docker-jsonl-v1", (*files, "resident_docker.py")
     hashes = {
         f: hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()
         for f in files
@@ -69,7 +72,7 @@ def compile_profile(raw):
                     "visibility": "pinned",
                 }
             )
-    dependencies["adapter"] = [adapter_descriptor(raw["bridge"])]
+    dependencies["adapter"] = [adapter_descriptor(raw)]
     if raw["bridge"] == "jsonl-v1":
         inputs = raw.get("input_mount_targets", [])
         if (
@@ -167,7 +170,7 @@ def decode(record):
         or sorted({x["ref"] for x in refs}) != value["secret_refs"]
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_BINDING_INVALID")
-    if value["dependencies"]["adapter"] != [adapter_descriptor(raw["bridge"])]:
+    if value["dependencies"]["adapter"] != [adapter_descriptor(raw)]:
         raise RuntimeErrorCode("REVISION_ADAPTER_VERSION_MISMATCH")
     expected = compile_profile(raw)
     if expected != value:
@@ -213,6 +216,10 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
 
         require_adapter(raw, raw["package_lock"], payload=value.get("payload", {}))
         if "agent_adapter" in raw:
+            if "resident-jsonl-v1" in raw["agent_adapter"]["requires"] and (
+                not value.get("work_scope_digest") or refs or value.get("parent_execution")
+            ):
+                raise RuntimeErrorCode("RESIDENT_SCOPE_REQUIRED")
             value = dict(value, agent_ref=raw["agent_adapter"]["agent_ref"])
         value = dict(
             value, package_admissions=await require_lock(c, scope, raw["package_lock"])
