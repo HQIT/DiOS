@@ -14,9 +14,10 @@ DiOS 是业务无关的开源 **Agent OS**：接入智能体与工具，持久�
 
 | 你关心的事 | DiOS 提供的能力 |
 | --- | --- |
-| 现有 Agent 能否接入 | ACP、A2A 与适配器契约；Harness 保留自己的执行循环 |
+| 现有 Agent 能否接入 | 支持 ACP、A2A。DiAgent 按[适配器契约](docs/design/package-admission-44.md#智能体适配器准入)接入不同 Harness，保留各自的执行循环。DSH 使用无界面 SDK 模式 |
 | 授权、审批是否真的生效 | E2AG 在任务准入、工具派发、结果接受与恢复边界校验；撤权后拒绝后续动作 |
 | 多个 Agent 会不会重复工作或争抢额度 | [同一受管 Agent 串行领取](docs/design/package-admission-44.md#智能体适配器准入)，不同 Agent 共享并发额度和消费预算。任务支持幂等、独占租约和执行代次 |
+| 取消后何时能接下一项任务 | [确认原执行已停止、工具结果已核实](docs/design/package-admission-44.md#停止与结果裁决)后释放占用。已完成的任务保留原结果 |
 | 断网或 Worker 退出后怎么办 | 保留执行现场与未知状态，恢复时对账；可验证的完整结果优先复用 |
 | 能否解释一个结果 | Run → Attempt → Session → Artifact，关联来源、工具调用、审批和用量记录 |
 | 上层应用如何启停执行身份 | [主体管理 API/SDK](docs/design/principal-lifecycle-api-33.md)：限定目标、版本检查、持久回执，复用 E2AG 撤权 |

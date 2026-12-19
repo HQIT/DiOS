@@ -316,7 +316,7 @@ class Worker:
                 if not observation.alive:
                     cancelled=(await self.store.get(a['run_id']))['cancel_requested']
                     # "Created" or a missing container does not prove execution/cleanup.
-                    if observation.state not in {'exited','dead'}:
+                    if observation.state not in {'exited','dead'} or not observation.process_instance:
                         await retain(logs)
                         await self.store.mark_unknown(binding,'RUNTIME_EXIT_UNCONFIRMED')
                         return await self.store.get(a['run_id'])
@@ -379,6 +379,8 @@ class Worker:
             code = exception_code
             try:
                 await self.store.mark_unknown(binding,code)
+                if code == 'TOOL_RECONCILIATION_REQUIRED':
+                    return await self.store.get(a['run_id'])
             except Exception:
                 # Storage unavailable: lease expiration supplies the durable uncertainty state.
                 pass

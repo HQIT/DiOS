@@ -81,6 +81,43 @@ class ToolLifecycleTests(unittest.IsolatedAsyncioTestCase):
             ):
                 await require_settled(c, self.scope, self.run["id"])
 
+    async def test_unknown_tool_blocks_cancel_and_exit_reconciliation(self):
+        from app.runtime.adapter import LogSnapshot
+        from app.runtime.reconciliation import ExitReceipts
+
+        item = await self.approve(await self.request())
+        self.transport.failure = True
+        run_id, attempt_id = self.binding[:2]
+        result = await self.gate.dispatch(run_id, item["id"], item["version"])
+        self.assertEqual(result["state"], "result_unknown")
+        await self.store.report(*self.binding, 4, "waiting_model",
+                                remote={"launch": {"handle": attempt_id, "adapter": "fixture", "worker_boot_id": "fixture-boot"}})
+        await self.exited()
+        run = await self.store.get(run_id)
+        await self.store.revoke(run_id, run["version"])
+        with self.assertRaisesRegex(RuntimeErrorCode, "TOOL_RECONCILIATION_REQUIRED"):
+            await self.store.finish_failed(self.binding, "AUTH_REVOKED")
+        run = await self.store.get(run_id)
+        pending = await self.store.cancel(run_id, run["version"])
+        repeated = await self.store.cancel(run_id, run["version"])
+        self.assertEqual(repeated["version"], pending["version"])
+        with self.assertRaisesRegex(RuntimeErrorCode, "PROCESS_CHANGED"):
+            await self.store.confirm_cancel(*self.binding, "runtime-exit:another-process")
+        with self.assertRaisesRegex(RuntimeErrorCode, "TOOL_RECONCILIATION_REQUIRED"):
+            await self.store.confirm_cancel(*self.binding, "runtime-exit:fixture-process")
+        await self.store.mark_unknown(self.binding, "TOOL_RECONCILIATION_REQUIRED")
+        run = await self.store.get(run_id)
+        attempt = run["attempts"][0]
+        obs = Observation(attempt_id, "exited", False, None, "fixture-process", 1, "unknown", "fixture-host")
+        receipt = ExitReceipts(self.provider, self.scope).save(attempt, obs, LogSnapshot(b"", b""))
+        with self.assertRaisesRegex(RuntimeErrorCode, "TOOL_RECONCILIATION_REQUIRED"):
+            await self.store.resolve_exit(run, attempt, receipt, self.provider,
+                                          session_id="session-one", result_key=None, failure="PROCESS_EXITED")
+        with self.assertRaisesRegex(RuntimeErrorCode, "TOOL_RECONCILIATION_REQUIRED"):
+            await self.store.reconcile_absent(run_id, run["version"], "confirmed-absent")
+        self.assertEqual((await self.store.get(run_id))["state"], "reconciliation_required")
+        self.assertEqual(len(self.transport.calls), 1)
+
     async def test_cancelled_task_closes_unapproved_request(self):
         item = await self.request()
         current = await self.store.get(self.run["id"])

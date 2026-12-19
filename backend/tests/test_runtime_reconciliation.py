@@ -101,6 +101,14 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['state'],'failed')
         self.assertEqual(result['attempts'][0]['error']['code'],'AUTH_REVOKED')
 
+    async def test_completed_run_wins_over_late_cancel(self):
+        submitted = await self.submit()
+        final = await self.worker(FakeAdapter()).once()
+        self.assertEqual(final['state'], 'succeeded')
+        late = await self.store.cancel(submitted['id'], submitted['version'])
+        self.assertEqual((late['state'], late['version']), ('succeeded', final['version']))
+        self.assertFalse(late['cancel_requested'])
+
     async def test_cancel_after_worker_loss_is_confirmed_only_after_exit(self):
         r,adapter=await self.interrupted()
         await self.store.cancel(r['id'],r['version'])
