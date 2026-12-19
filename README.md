@@ -67,7 +67,7 @@ flowchart TB
 
 逻辑任务、执行尝试、[运行实例](docs/design/package-admission-44.md#运行实例与执行尝试)、Worker 进程和模型会话分别记录。失联时保留未确认执行及预算占用。租约和执行代次控制所有权，旧执行者的写入被拒绝。受管容器[停止与回收](docs/design/package-admission-44.md#停止与回收的执行边界)前还会核对原执行代次和进程身份。E2AG 将动作绑定到工作、尝试、会话、资源和授权版本，审批与恢复继续受当前权限约束。[执行模型](docs/design/domain-api-contract-v1.md) · [E2AG 集成](docs/design/e2ag-agent-integration.md)
 
-[受管常驻执行](docs/design/package-admission-44.md#受管常驻执行)可在同一 Agent 和工作范围内串行延续对话。每项任务重新核验 E2AG 授权，独立记录结果。切换范围时先移除旧实例，再启动新实例。首次启用限本地 Docker、固定模型、无工具的文本任务。
+[受管常驻执行](docs/design/package-admission-44.md#受管常驻执行)可在同一 Agent 和工作范围内串行延续对话。每项任务重新核验 E2AG 授权，独立记录结果。切换范围时先移除旧实例，再启动新实例。本地 Docker 支持固定模型的文本任务，可选受管工具。工具会话逐次绑定，审批按调用生效，动态凭据留在网关。
 
 本地按需容器默认单槽。使用 `worker --revision-ref <版本A> --revision-ref <版本B> --slots 2` 并提供原有制品目录和 E2AG 策略，可由一个进程分别监管两个 Agent。各冻结版本仅允许 `agent_ref` 不同。槽位数不超过指定的 Agent 数，最多 128。每次领取仍核验版本、容量和 Agent 独占，实例独立续租，停领后等待在途任务结束。`--once` 最多领取一项。远端 Worker 和 A2A 仍使用单槽。
 

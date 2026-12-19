@@ -89,7 +89,10 @@ async def release_instance(store, adapter, attempt):
             if (result == dict(run_id=run["id"], attempt_id=a["id"], session_id=a["session_id"],
                                status="released", evidence=[receipt])
                     and policy and remote["launch"]["worker_boot_id"] != "unknown"
-                    and not (secrets or spec.mounts or raw.get("tool_channel"))
+                    and not spec.mounts
+                    and (not (secrets or raw.get("tool_channel")) or (
+                        getattr(adapter, "resident_jsonl", False)
+                        and "resident-tools-v1" in raw["agent_adapter"]["requires"]))
                     and callable(getattr(adapter, "reuse", None))):
                 obs = await asyncio.wait_for(adapter.observe(handle), 5)
                 if _matches(a, obs) and obs.alive and obs.state == "idle":
@@ -106,7 +109,7 @@ async def release_instance(store, adapter, attempt):
         await _retire(store, adapter, a)
 
 
-async def take_instance(worker, binding, ref):
+async def take_instance(worker, binding, ref, catalog_digest=None):
     """Claim already holds the Agent. Reserve its clean process only after fresh authorization."""
     store = worker.store
     async with store.db.transaction(store.scope) as c:
@@ -124,7 +127,8 @@ async def take_instance(worker, binding, ref):
         subjects = (await c.execute(select(work.c.subject, work.c.actor, work.c.policy_digest,
             runs.c.input["work_scope_digest"].as_string()).join(runs, runs.c.id == work.c.run_id).where(
             work.c.scope == store.scope, work.c.run_id.in_([old["run_id"], run["id"]])))).all()
-        if (len(subjects) == 2 and subjects[0] == subjects[1] and await _enabled(c, store, old)
+        if (old["remote"]["launch"].get("tool_catalog") == catalog_digest
+                and len(subjects) == 2 and subjects[0] == subjects[1] and await _enabled(c, store, old)
                 and (until is None or until > now)):
             if not await _change(c, old, "consumed"):
                 raise RuntimeErrorCode("STALE_OWNER")

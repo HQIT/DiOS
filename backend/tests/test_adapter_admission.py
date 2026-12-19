@@ -49,6 +49,22 @@ def frozen(item):
 
 
 class ContractTests(unittest.TestCase):
+    def test_resident_tools_require_declared_gateway_only_profile(self):
+        item = harness()
+        item["declaration"]["capabilities"].extend(["task-result-v2","resident-jsonl-v1","resident-tools-v1"])
+        raw = frozen(manifest(item))
+        raw["launch"]["command"] = ["--resident"]
+        raw["instance_policy"] = {"mode":"resident"}
+        raw["agent_adapter"]["requires"].extend(["task-result-v2","resident-jsonl-v1"])
+        with self.assertRaisesRegex(RuntimeErrorCode,"ADAPTER_INSTANCE_POLICY_INVALID"):
+            compile_profile(raw)
+        raw["agent_adapter"]["requires"].append("resident-tools-v1")
+        profile = compile_profile(raw)
+        self.assertEqual(profile["dependencies"]["adapter"][0]["name"],"resident-docker-tools-v1")
+        raw["tool_channel"]["worker_secret_refs"] = ["model"]
+        with self.assertRaisesRegex(RuntimeErrorCode,"ADAPTER_INSTANCE_POLICY_INVALID"):
+            compile_profile(raw)
+
     def test_version_transport_limits_and_capability_checks(self):
         for changes in (
             {"contract_version": "0.3"}, {"transport": "task-files"},
