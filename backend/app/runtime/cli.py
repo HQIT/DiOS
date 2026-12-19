@@ -354,7 +354,8 @@ async def execute(args):
             adapter = DockerRuntimeAdapter(args.scope)
             if args.command == 'runtime-inspect': return asdict(await adapter.observe(launch['handle']))
             if run['state'] not in TERMINAL: raise RuntimeErrorCode('RUN_NOT_TERMINAL')
-            await adapter.remove(launch['handle'])
+            from .adapter import bind_attempt
+            await bind_attempt(adapter, attempt).remove(launch['handle'])
             return {'run_id':args.run_id,'removed':True}
         if args.command == 'submit':
             return await store.submit(args.key, json.loads(Path(args.file).read_text(encoding='utf-8')))

@@ -84,6 +84,16 @@ class RuntimeAdapter(Protocol):
     async def remove(self, handle: str) -> None: ...
 
 
+def bind_attempt(adapter: RuntimeAdapter, attempt) -> RuntimeAdapter:
+    """Managed controls require a backend that fences individual launches."""
+    if 'runtime_instance_id' not in attempt['remote']:
+        return adapter
+    bind = getattr(adapter, 'bind_attempt', None)
+    if not callable(bind):
+        raise RuntimeErrorCode('RUNTIME_CONTROL_UNSUPPORTED')
+    return bind(attempt)
+
+
 class SuspendableRuntimeAdapter(RuntimeAdapter, Protocol):
     """Optional native process freeze; resume preserves the observed instance."""
     async def pause(self, handle: str, process_instance: str) -> Observation: ...

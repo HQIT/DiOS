@@ -1,5 +1,6 @@
 """Local/explicit Docker endpoint lifecycle; no Agent vendor or model protocol code."""
 import asyncio
+from copy import copy
 import hashlib
 import re
 import docker
@@ -27,6 +28,31 @@ class DockerRuntimeAdapter:
     def __init__(self, scope, client=None):
         self.scope = hashlib.sha256(scope.encode()).hexdigest()
         self.client = client or docker.from_env(timeout=5)
+
+    _owner = _handle = _process = None
+
+    def bind_attempt(self, attempt):
+        from .store import digest
+        bound = copy(self)  # Share the daemon client, never the active binding.
+        bound._handle = attempt['remote']['runtime_instance_id']
+        bound._owner = digest([bound._handle, attempt['run_id'], attempt['id'],
+                               attempt['worker_id'], attempt['worker_instance'], attempt['epoch']])
+        bound._process = attempt['process_instance'] or attempt['remote'].get('runtime', {}).get('process_instance')
+        return bound
+
+    def _check_owner(self, handle, container):
+        if self._owner != container.labels.get('dios.runtime.owner') or (self._owner and handle != self._handle):
+            raise RuntimeErrorCode('STALE_OWNER')
+
+    def _control(self, handle):
+        container = self._get(handle)
+        if container is not None:
+            observed = self._observation(handle, container)
+            self._check_owner(handle, container)
+            if self._owner and (not self._process or not container.attrs['State'].get('StartedAt')
+                                or self._process != observed.process_instance):
+                raise RuntimeErrorCode('PROCESS_CHANGED')
+        return container
 
     def _name(self, handle):
         if not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', handle):
@@ -56,6 +82,8 @@ class DockerRuntimeAdapter:
 
     async def start(self, handle, spec: LaunchSpec):
         spec.validate()
+        if self._owner and (self._handle != handle or self._process):
+            raise RuntimeErrorCode('STALE_OWNER')
         def launch():
             from .execution_isolation import from_spec, validate, verify_container
             if from_spec(spec) and self.client.api.base_url != 'http+docker://localhost':
@@ -77,6 +105,7 @@ class DockerRuntimeAdapter:
             fingerprint = hashlib.sha256((spec.fingerprint()+image.id).encode()).hexdigest()
             c = self._get(handle)
             if c is not None:
+                self._check_owner(handle, c)
                 if c.labels.get('dios.runtime.spec') != fingerprint:
                     raise RuntimeErrorCode('RUNTIME_SPEC_CONFLICT')
                 verify_container(c, spec)
@@ -98,18 +127,23 @@ class DockerRuntimeAdapter:
                     extra_hosts=spec.host_aliases or None,
                     log_config=LogConfig(type='json-file', config={'max-size':'4m','max-file':'1'}),
                     labels={'dios.runtime.scope':self.scope, 'dios.runtime.spec':fingerprint,
+                            **({'dios.runtime.owner':self._owner} if self._owner else {}),
                             'dios.runtime.kind':spec.kind, 'dios.runtime.host':host})
             except APIError as exc:
                 if exc.status_code != 409: raise
                 c = self._get(handle)
                 if c is None or c.labels.get('dios.runtime.spec') != fingerprint:
                     raise RuntimeErrorCode('RUNTIME_SPEC_CONFLICT') from None
+                self._check_owner(handle, c)
                 verify_container(c, spec)
                 return self._observation(handle, c)
             verify_container(c, spec)
             c.start()
             return self._observation(handle, c)
-        return await _native_call(launch)
+        observed = await _native_call(launch)
+        if self._owner:
+            self._process = observed.process_instance
+        return observed
 
     async def observe(self, handle):
         return await self._read(lambda: self._observation(handle, self._get(handle)))
@@ -178,9 +212,8 @@ class DockerRuntimeAdapter:
     async def stop(self, handle, grace_seconds=5):
         if not 0 <= grace_seconds <= 60: raise RuntimeErrorCode('INVALID_STOP_GRACE')
         def stop():
-            c = self._get(handle)
+            c = self._control(handle)
             if c is not None:
-                c.reload()
                 if c.attrs['State'].get('Paused'):
                     # Docker kill thaws the cgroup, permitting descendants to run.
                     # Native whole-cgroup kill preserves the freeze until exit.
@@ -214,9 +247,8 @@ class DockerRuntimeAdapter:
 
     async def remove(self, handle):
         def remove():
-            c = self._get(handle)
+            c = self._control(handle)
             if c is None: return
-            c.reload()
             if c.attrs['State'].get('Running'):
                 raise RuntimeErrorCode('RUNTIME_STILL_RUNNING')
             c.remove(force=False)
