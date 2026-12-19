@@ -1,13 +1,18 @@
 """Contract 0.2 admission uses reviewed harness packages and existing E2AG grants."""
 
+import asyncio
 import unittest
 
 import test_runtime_capacity as fixtures
-from app.runtime.database import RuntimeErrorCode
+from app.runtime.authorization import authorize_work
+from app.runtime.capacity import queue_status
+from app.runtime.database import Database, RuntimeErrorCode
 from app.runtime.execution_revisions import compile_profile, load_profile
 from app.runtime.package_lock import manifest, resolve
 from app.runtime.package_payloads import tree_descriptor
 from app.runtime.revisions import Revisions
+from app.runtime.store import RuntimeStore
+from app.runtime.work_authorizations import WorkAuthorizationVerifier
 from app.runtime.worker import read_profile
 from package_admission_fixtures import admit_fixture, declared
 from test_execution_revisions import profile
@@ -32,7 +37,8 @@ def frozen(item):
     lock = resolve([item], [requirement("agent")])
     return dict(
         profile(mode="e2ag"), package_lock=lock, packaged_mounts=[tree_descriptor(lock)],
-        agent_adapter={"package": "agent", "contract_version": "0.2", "requires": ["tool-interception"]},
+        agent_adapter={"agent_ref": "a", "package": "agent", "contract_version": "0.2",
+                       "requires": ["tool-interception"]},
         tool_channel={"tools": {"lookup": "lookup"}},
     )
 
@@ -61,7 +67,7 @@ class ContractTests(unittest.TestCase):
             compile_profile(raw)
 
     def test_profile_must_bind_reviewed_root_and_e2ag(self):
-        for change in ({"contract_version": "0.3"}, {"package": "missing"},
+        for change in ({"contract_version": "0.3"}, {"package": "missing"}, {"agent_ref": " "},
                        {"requires": ["reattach"]}, {"requires": ["task-events-v1"]}):
             raw = frozen(harness())
             raw["agent_adapter"].update(change)
@@ -92,6 +98,63 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
     postgres = False
     asyncSetUp = fixtures.CapacityScenarios.asyncSetUp
     asyncTearDown = fixtures.CapacityScenarios.asyncTearDown
+    worker = fixtures.CapacityScenarios.worker
+
+    async def test_agent_occupancy_across_workers_and_revisions(self):
+        item = manifest(harness(max_input_bytes=64))
+        await admit_fixture(self.db, self.scope, self.root, item)
+
+        async def submit(key, agent, requires):
+            raw = frozen(item)
+            raw["agent_adapter"].update(agent_ref=agent, requires=requires)
+            saved = await Revisions(self.db, self.scope).create(
+                key, compile_profile(raw), actor="operator"
+            )
+            ref = saved["revision"]["id"]
+            _, name, spec, _, _ = await load_profile(self.db, self.scope, ref)
+            policy, grant = policy_fixture(self.root, name, spec)
+            claim = dict(profile_id=name, profile_digest=spec.fingerprint(), revision_ref=ref)
+            value = dict(runtime_profile=name, profile_digest=spec.fingerprint(), payload={"agent_ref": key})
+            run = await self.store.submit(key, value, authorization=grant, revision_ref=ref)
+            return run, claim, policy
+
+        with self.assertRaisesRegex(RuntimeErrorCode, "REVISION_BINDING_SERVER_OWNED"):
+            await self.store.submit("spoof", {"agent_ref": "a"})
+        first, old, policy = await submit("1", "a", [])
+        second, new, _ = await submit("2", "a", ["tool-interception"])
+        self.assertNotEqual(old["revision_ref"], new["revision_ref"])
+        other_db = Database(self.url)
+        self.addAsyncCleanup(other_db.close)
+        other = RuntimeStore(other_db, self.scope)
+        left, right = await self.worker(), await self.worker(other)
+        # A legacy Attempt has no agent_ref and must not block the managed queue.
+        await self.store.submit("legacy", {})
+        self.assertIsNotNone(await self.store.claim(*left))
+        claims = await asyncio.gather(self.store.claim(*left, **old), other.claim(*right, **new))
+        self.assertEqual(sum(a is not None for a in claims), 1)
+        if claims[0] is None:
+            first, second, new, left, right = second, first, old, right, left
+        attempt = claims[0] or claims[1]
+        binding = (first["id"], attempt["id"], *left, attempt["epoch"])
+        await authorize_work(self.store, first, attempt, "execute", session_id="s",
+                             verifier=WorkAuthorizationVerifier(self.store, policy))
+        for seq, phase in enumerate(("preparing", "creating_session", "waiting_model"), 1):
+            await self.store.report(*binding, seq, phase, session_id="s")
+        self.assertIsNone(await other.claim(*right, **new))
+        async with self.db.read(self.scope) as c:
+            self.assertEqual((await queue_status(c, self.scope, second))["reason"], "AGENT_BUSY")
+        third, different, _ = await submit("3", "b", [])
+        self.assertEqual((await other.claim(*right, **different))["run_id"], third["id"])
+        current = await self.store.get(first["id"])
+        await self.store.cancel(first["id"], current["version"])
+        self.assertIsNone(await other.claim(*right, **new))
+        await self.store.mark_unknown(binding, "RUNTIME_DISAPPEARED")
+        self.assertIsNone(await other.claim(*right, **new))
+        current = await self.store.get(first["id"])
+        await self.store.reconcile_absent(first["id"], current["version"], "confirmed-absent")
+        async with self.db.read(self.scope) as c:
+            self.assertFalse((await queue_status(c, self.scope, second))["blocked"])
+        self.assertEqual((await other.claim(*right, **new))["run_id"], second["id"])
 
     async def test_verified_package_still_requires_authority_and_bounded_input(self):
         item = manifest(harness())

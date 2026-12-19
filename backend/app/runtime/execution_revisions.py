@@ -212,6 +212,8 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
         from .package_admission import require_lock
 
         require_adapter(raw, raw["package_lock"], payload=value.get("payload", {}))
+        if "agent_adapter" in raw:
+            value = dict(value, agent_ref=raw["agent_adapter"]["agent_ref"])
         value = dict(
             value, package_admissions=await require_lock(c, scope, raw["package_lock"])
         )

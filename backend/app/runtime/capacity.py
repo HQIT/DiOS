@@ -1,6 +1,6 @@
 """Scope-serialized admission; persisted Attempts are the capacity ledger."""
 
-from sqlalchemy import exists, func, not_, or_, select, true
+from sqlalchemy import exists, func, literal, not_, or_, select, true
 
 from .capacity_schema import changes, limits, require
 from .database import RuntimeErrorCode
@@ -9,6 +9,22 @@ from .store import ACTIVE_ATTEMPTS, identifier
 from .work_auth_schema import work
 
 OCCUPIED = ACTIVE_ATTEMPTS | {"result_unknown"}
+
+
+def occupied_agents(scope):
+    """All revisions of one managed Agent share the existing Attempt ledger."""
+    owner = runs.alias()
+    ref = owner.c.input["agent_ref"].as_string()
+    return (
+        select(ref)
+        .select_from(attempts.join(owner, attempts.c.run_id == owner.c.id))
+        .where(
+            owner.c.scope == scope,
+            attempts.c.state.in_(OCCUPIED),
+            owner.c.input["revision_ref"].as_string().is_not(None),
+            ref.is_not(None),
+        )
+    )
 
 
 def validate_selector(value):
@@ -124,6 +140,11 @@ async def queue_status(c, scope, run, *, operator=False):
     if run["state"] != "queued":
         return None
     await require(c)
+    agent_ref = run["input"].get("agent_ref")
+    if agent_ref:
+        busy = select(literal(agent_ref).in_(occupied_agents(scope)))
+        if (await c.execute(busy)).scalar_one():
+            return {"blocked": True, "reason": "AGENT_BUSY", "limits": []}
     rows = (
         (
             await c.execute(
