@@ -13,6 +13,12 @@ from .history import HistoryQueries
 from .lifecycle import Lifecycle
 from .recovery import backup_sqlite, verify_backup, restore_sqlite
 
+def _run_output(run):
+    # Use the persisted binding, including on idempotent replay.
+    mode = 'e2ag' if run['input'].get('work_authorization_ref') else 'trusted-local'
+    return dict(run, authorization={'mode': mode})
+
+
 async def execute(args):
     if args.command == 'package':
         from .package_lock import read_json, resolve, verify
@@ -276,8 +282,9 @@ async def execute(args):
             if args.command == 'enqueue':
                 payload = json.loads(Path(args.file).read_text(encoding='utf-8')) if args.file else {}
                 descriptor=await asyncio.to_thread(policy.admission,profile_id,spec.fingerprint(),secret_requests) if mode=='e2ag' else None
-                return await store.submit(args.key,{'runtime_profile':profile_id,
+                run = await store.submit(args.key,{'runtime_profile':profile_id,
                     'profile_digest':spec.fingerprint(),'secret_refs':secret_requests,'payload':payload},authorization=descriptor,revision_ref=args.revision_ref,deployment_id=deployment_id)
+                return _run_output(run)
             artifacts=LocalArtifacts(Path(args.artifacts))
             secrets=FileSecretMounts(args.secrets_file,args.scope) if args.secrets_file else None
             from .a2a_profile import A2AProfile
@@ -387,7 +394,7 @@ async def execute(args):
             from app.services.run_evidence import RunEvidence
             console=TaskConsole(db,args.scope,Path('.'),Path(args.artifacts))
             return await RunEvidence(console).view(args.run_id,section=args.section,limit=args.limit,cursor=args.cursor)
-        if args.command == 'show': return await store.get(args.run_id,diagnostics=True)
+        if args.command == 'show': return _run_output(await store.get(args.run_id,diagnostics=True))
         if args.command == 'events': return await store.pending_events(args.consumer, args.limit)
         if args.command == 'drain':
             await store.drain(args.worker_id)
