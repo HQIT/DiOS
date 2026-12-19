@@ -193,6 +193,12 @@ class Worker:
                 timeout=min(60,self.timeout-(time.monotonic()-started) if started is not None else 15))
         try:
             adapter = bind_attempt(self.adapter, a)
+            managed_result = False
+            if (isinstance(self.store, RuntimeStore) and run['input'].get('agent_ref')
+                    and callable(getattr(adapter, 'get_result', None))):
+                from .execution_revisions import load_profile
+                raw, *_ = await load_profile(self.store.db, self.store.scope, run['input']['revision_ref'])
+                managed_result = 'task-result-v2' in raw['agent_adapter']['requires']
             await authorized('execute')
             from .execution_isolation import from_spec as isolation_from_spec
             if isolation_from_spec(self.spec) and self.adapter.name!='local-docker-v1':
@@ -242,6 +248,7 @@ class Worker:
         sequence, phase, output_count = 0, 'claimed', 0
         last_receipt, code = None, None
         usage_cursor = 0
+        confirming = False
         async def report(next_phase, *, output=False, usage=None):
             nonlocal sequence, phase, last_receipt
             sequence += 1
@@ -273,7 +280,8 @@ class Worker:
             last_receipt = await enqueue_report(self.store,self.spool,binding,sequence,'preparing',
                 authorization_epoch=a['authorization_epoch'],remote={
                 'launch':{'handle':handle,'adapter':self.adapter.name,'profile_id':self.profile_id,
-                          'profile_digest':self.spec.fingerprint(),'worker_boot_id':self.boot_id}})
+                          'profile_digest':self.spec.fingerprint(),'worker_boot_id':self.boot_id,
+                          **({'managed_result':True} if managed_result else {})}})
             phase = 'preparing'
             await report('creating_session')
             await confirm_report(self.store,self.spool,last_receipt)
@@ -320,13 +328,13 @@ class Worker:
                     await observe(observation)
                     code = code or ('AUTH_REVOKED' if revoked else 'RUN_BUDGET_EXHAUSTED' if budget_expired else 'PROCESS_DEADLINE_EXCEEDED')
                 else:
-                    observation = await read_runtime(lambda: self.adapter.observe(handle))
+                    observation = await read_runtime(lambda: adapter.observe(handle))
                     if observation is None:continue
                     await observe(observation)
                 if observation.state == 'absent':
                     await self.store.mark_unknown(binding,'RUNTIME_DISAPPEARED')
                     return await self.store.get(a['run_id'])
-                logs = await read_runtime(lambda: self.adapter.logs(handle,self.output_limit))
+                logs = await read_runtime(lambda: adapter.logs(handle,self.output_limit))
                 if logs is None:continue
                 if logs.truncated: code = 'OUTPUT_LIMIT_EXCEEDED'
                 if not cancelled and not revoked and not code:
@@ -347,6 +355,36 @@ class Worker:
                             batch=bridge.usage[usage_cursor:usage_cursor+16]
                             await report(phase,usage=batch)
                             usage_cursor+=len(batch)
+                if (managed_result and observation.alive and not (code or revoked or cancelled)
+                        and bridge.result is not None):
+                    from .managed_result import confirm_managed_result, finish_instance
+                    bridge.feed(logs.stdout, final=True)
+                    snapshot = await read_runtime(lambda: asyncio.wait_for(
+                        adapter.get_result(handle, bridge.session_id), min(5, self.timeout)))
+                    if snapshot is None: continue
+                    if isinstance(snapshot, dict) and snapshot.get('status') in {'unknown', 'incomplete'}:
+                        await asyncio.sleep(self.poll_interval)
+                        continue
+                    await report('validating')
+                    await confirm_report(self.store, self.spool, last_receipt)
+                    await retain(logs)
+                    current = await self.store.get(a['run_id'])
+                    attempt = next(item for item in current['attempts'] if item['id'] == a['id'])
+                    confirming = True
+                    try:
+                        await confirm_managed_result(self.store, current, attempt, self.artifacts, snapshot,
+                            frame=bridge.result, verifier=self.authorization_verifier)
+                    except (ConnectionError, TimeoutError, OperationalError, InterfaceError):
+                        # A lost acknowledgement may follow a durable commit. Only re-read the decision.
+                        current = await self.store.get(a['run_id'])
+                        if current['state'] != 'succeeded': raise
+                        await confirm_managed_result(self.store, current, attempt, self.artifacts, snapshot,
+                            frame=bridge.result, verifier=self.authorization_verifier)
+                    if channel:
+                        await channel.close()
+                        channel = None
+                    await finish_instance(self.store, adapter, attempt)
+                    return await self.store.get(a['run_id'])
                 if code and observation.alive:
                     observation = await adapter.stop(handle)
                     await observe(observation)
@@ -360,6 +398,10 @@ class Worker:
                         return await self.store.get(a['run_id'])
                     # Persist original bytes and exit evidence before controller writes.
                     await asyncio.to_thread(self.receipts.save, a, observation, logs, failure=code)
+                    if managed_result and not (cancelled or revoked or code) and bridge.result is not None:
+                        await retain(logs)
+                        await self.store.mark_unknown(binding, 'RESULT_INCOMPLETE')
+                        return await self.store.get(a['run_id'])
                     # Publish the small validation phase before transferring retained output.
                     # A slow/unavailable detail channel must not leave the UI at "streaming".
                     if not cancelled and not revoked and not code and bridge.result is not None and phase != 'creating_session':
@@ -406,6 +448,12 @@ class Worker:
                 'CONTROL_PLANE_UNAVAILABLE' if isinstance(exc,(ConnectionError,TimeoutError,OperationalError,InterfaceError))
                 else 'STORAGE_FULL' if isinstance(exc,OSError) and exc.errno in {errno.ENOSPC,errno.EDQUOT}
                 else 'RUNTIME_OBSERVATION_UNAVAILABLE')
+            if confirming:
+                with suppress(RuntimeErrorCode, ConnectionError, TimeoutError, OperationalError, InterfaceError):
+                    await self.store.mark_unknown(binding, exception_code)
+                if isinstance(exc, RuntimeErrorCode):
+                    return await self.store.get(a['run_id'])
+                raise
             try:
                 observed = await adapter.stop(handle) if run['input'].get('work_authorization_ref') or budget else await self.adapter.observe(handle)
                 if not observed.alive and observed.state in {'exited','dead'}:

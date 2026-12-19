@@ -423,7 +423,7 @@ class RuntimeStore:
                 raise RuntimeErrorCode('RETRY_MANAGED_BY_POLICY')
             await self._event(c, run, 'run.retry_queued', {}, await self.db.now(c), state='queued')
 
-    async def complete(self, run_id, attempt_id, worker_id, instance, epoch, provider, key, validator):
+    async def complete(self, run_id, attempt_id, worker_id, instance, epoch, provider, key, validator, *, managed=None, recovery_version=None):
         from .storage_lease import bind_storage
         bind_storage(provider,self.db)
         # Validation and object I/O stay outside the short database transaction.
@@ -452,8 +452,26 @@ class RuntimeStore:
         from .result_contract import validate_bytes
         validate_bytes(snapshot['input'],result_bytes)
         async with self.db.transaction(self.scope) as c:
-            run, a, now = await self._owned(c, run_id, attempt_id, worker_id, instance, epoch, authorize=True)
-            if a['state'] != 'validating': raise RuntimeErrorCode('INVALID_TRANSITION')
+            if managed is not None:
+                from .managed_result import replay
+                current = await self._run(c, run_id)
+                original = (await c.execute(select(attempts).where(attempts.c.id == current['attempt_id']))).mappings().first()
+                if (not original or (original['id'], original['worker_id'], original['worker_instance'], original['epoch'])
+                        != (attempt_id, worker_id, instance, epoch) or managed['managed_digest'] != blob.digest
+                        or original['remote'].get('launch', {}).get('managed_result') is not True):
+                    raise RuntimeErrorCode('RESULT_BINDING_MISMATCH')
+                if current['state'] == 'succeeded': return replay(original, managed)
+            if managed is not None and recovery_version is not None:
+                await admission(c, self.scope, ownership=True)
+                run, a, now = current, original, await self.db.now(c)
+                if run['version'] != recovery_version: raise RuntimeErrorCode('VERSION_CONFLICT')
+                if (run['state'] != 'reconciliation_required' or run['epoch'] != epoch + 1
+                        or a['state'] != 'result_unknown'): raise RuntimeErrorCode('STALE_OWNER')
+            else:
+                run, a, now = await self._owned(c, run_id, attempt_id, worker_id, instance, epoch, authorize=True)
+                if a['state'] != 'validating': raise RuntimeErrorCode('INVALID_TRANSITION')
+                if managed is None and a['remote'].get('launch', {}).get('managed_result') is True:
+                    raise RuntimeErrorCode('RESULT_INCOMPLETE')
             from .work_authorizations import require_current
             await require_current(c,run,a,now,'accept_result',session_id=a['session_id'])
             from .tool_invocations import require_settled
@@ -461,7 +479,11 @@ class RuntimeStore:
             aid = str(uuid4())
             await c.execute(artifacts.insert().values(id=aid, run_id=run_id, attempt_id=attempt_id,
                 digest=blob.digest, size=blob.size, provider=provider.name, storage_key=blob.key, created_at=now))
-            await c.execute(attempts.update().where(attempts.c.id == attempt_id).values(state='completed', finished_at=now))
+            changes = dict(state='completed', finished_at=now)
+            if managed is not None:
+                changes.update(remote=dict(a['remote'], managed_receipt=managed['managed_receipt'],
+                    managed_digest=blob.digest, managed_artifact_id=aid), error=None)
+            await c.execute(attempts.update().where(attempts.c.id == attempt_id).values(**changes))
             await self._event(c, run, 'run.completed', {'artifact_id':aid}, now, state='succeeded')
             return aid
 
