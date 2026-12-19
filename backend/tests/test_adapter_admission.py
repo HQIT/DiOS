@@ -201,6 +201,9 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
             await observe(adapter.observation(first["id"]))
         original = adapter.observation(old)
         await observe(replace(original, state="running", alive=True, pid=123, exit_code=None))
+        status = (await self.store.runtime_status())["attempts"][0]
+        self.assertEqual((status["runtime_instance_id"], status["attempt_id"]), (old, first["id"]))
+        self.assertEqual((status["instance_state"], status["execution_state"]), ("running", "preparing"))
         await observe(replace(original, state="absent", process_instance=None, exit_code=None))
         with self.assertRaisesRegex(RuntimeErrorCode, "PROCESS_CHANGED"):
             await observe(replace(original, process_instance="replacement"))
