@@ -33,8 +33,7 @@ class RecordingTransport:
 
 
 class ToolInvocationTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        await fixtures.WorkerTests.asyncSetUp(self)
+    def configure_tools(self):
         self.policy,_=policy_fixture(self.root,'test-profile',self.spec)
         self.registration=dict(enabled=True,transport='mcp-http',url=getattr(self,'tool_url','http://127.0.0.1:19999/mcp'),name='search',
             approval_required=True,input_schema={'type':'object','properties':{'query':{'type':'string'}},'required':['query'],'additionalProperties':False},
@@ -52,6 +51,12 @@ class ToolInvocationTests(unittest.IsolatedAsyncioTestCase):
         self.approver_file.write_text(json.dumps({'version':1,'approvers':[
             dict(enabled=True,subject='operator:independent',token_sha256=hashlib.sha256(b'fixture-approval').hexdigest(),scopes=[self.scope],tools=['search']),
             dict(enabled=True,subject='operator:test',token_sha256=hashlib.sha256(b'fixture-self').hexdigest(),scopes=[self.scope],tools=['search'])]}))
+        self.transport=RecordingTransport()
+        self.gate=ToolInvocations(self.store,self.policy,FileToolCatalog(self.catalog_file),self.provider,self.transport,FileApprovers(self.approver_file))
+
+    async def asyncSetUp(self):
+        await fixtures.WorkerTests.asyncSetUp(self)
+        ToolInvocationTests.configure_tools(self)
         descriptor=self.policy.admission('test-profile',self.spec.fingerprint(),[])
         self.run=await self.store.submit('run',dict(runtime_profile='test-profile',profile_digest=self.spec.fingerprint(),secret_refs=[]),authorization=descriptor)
         worker_id='worker-'+self.scope if getattr(self,'postgres',False) else 'worker'
@@ -66,8 +71,6 @@ class ToolInvocationTests(unittest.IsolatedAsyncioTestCase):
         await self.store.report(*self.binding,2,'creating_session')
         await self.verifier(replace(self.context,session_id='session-one'),'execute')
         await self.store.report(*self.binding,3,'waiting_model',session_id='session-one')
-        self.transport=RecordingTransport()
-        self.gate=ToolInvocations(self.store,self.policy,FileToolCatalog(self.catalog_file),self.provider,self.transport,FileApprovers(self.approver_file))
     asyncTearDown=fixtures.WorkerTests.asyncTearDown
 
     async def request(self,key='call',arguments=None):
