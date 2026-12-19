@@ -87,14 +87,20 @@ export default function ToolActions({ runId, active, canApprove = true, operator
     </div>}
     {items.map(item => <article key={item.id} className="tr-tool-item">
       <div className="tr-section-title"><strong>{translateUI(item.tool_id)}</strong><span className="tr-badge">{translateUI(item.reason === "TOOL_NOT_DISPATCHED_RUN_TERMINAL" ? "任务已结束，未派发" : item.approval_state === "invalidated" ? "审批已失效" : !active && item.state === "awaiting_approval" ? "未完成审批（历史）" : states[item.state] || item.state)}</span></div>
-      <p>{translateUI(item.permission.action)} · {translateUI(item.permission.resource_id)} · {translateUI(item.permission.resource_version)}</p>
-      <details><summary>{translateUI("查看调用参数")}</summary><pre className="tr-output">{JSON.stringify(item.arguments, null, 2)}</pre></details>
-      <p className="tr-muted">{translateUI("有效至")}{translateUI(new Date(item.expires_at * 1000).toLocaleString(languageTag()))}{translateUI(item.expired ? " · 已过期" : "")}
-        {translateUI(item.approver ? translateUI(" · 审批人 {0}", [item.approver]) : "")}</p>
+      <p>{item.permission.action} · {item.permission.resource_id}</p>
+      <details><summary>{translateUI("查看调用参数")}</summary>
+        <p className="tr-muted">{translateUI("资源版本")} · {item.permission.resource_version}</p>
+        <pre className="tr-output">{JSON.stringify(item.arguments, null, 2)}</pre>
+        {item.reason && (errors[item.reason] || item.reason === "TOOL_RESULT_VALIDATED") && <code className="tr-muted">{item.reason}</code>}
+      </details>
+      {item.approver && <p className="tr-muted">{translateUI("审批人")} {item.approver}</p>}
+      {["awaiting_approval", "prepared"].includes(item.state) && <p className="tr-muted">
+        {translateUI("有效至")} {new Date(item.expires_at * 1000).toLocaleString(languageTag())}{translateUI(item.expired ? " · 已过期" : "")}</p>}
       {item.approval_reason && <p>{translateUI(item.approval_reason)}</p>}
-      {item.reason && <p className="tr-muted">{translateUI(errors[item.reason] || item.reason)}</p>}
-      {item.receipt_available && ["dispatched", "result_unknown"].includes(item.state) && <p className="tr-muted">{translateUI("已保留本地回执，可校验并恢复原调用结果。")}</p>}
-      {(item.state === "result_unknown" || item.dispatch_overdue) && <p className="tr-notice">{translateUI("原调用结果待确认，请保留原调用记录并核对上游结果。")}</p>}
+      {item.reason && item.reason !== "TOOL_NOT_DISPATCHED_RUN_TERMINAL" && item.reason !== "TOOL_RESULT_VALIDATED" &&
+        <p className="tr-muted">{translateUI(errors[item.reason] || item.reason)}</p>}
+      {operator && item.receipt_available && ["dispatched", "result_unknown"].includes(item.state) && <p className="tr-muted">{translateUI("已保留本地回执，请核对其完整性。")}</p>}
+      {(item.state === "result_unknown" || item.dispatch_overdue) && <p className="tr-notice">{translateUI("请先核对原执行结果，勿重复派发。")}</p>}
       <div className="tr-actions">
         {canApprove && active && !item.expired && item.state === "awaiting_approval" && <>
           <button disabled={!!busy || !token || !fresh} onClick={() => void act(item, "approved")}>{translateUI("批准本次调用")}</button>
