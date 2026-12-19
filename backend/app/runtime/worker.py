@@ -34,6 +34,9 @@ def read_profile(path, *, value=None, allow_unfrozen_packages=False, package_rev
         raise RuntimeErrorCode('APPLICATION_REVISION_REQUIRED')
     if 'agent_adapter' in value and not (package_revision or allow_unfrozen_packages):
         raise RuntimeErrorCode('ADAPTER_REVISION_REQUIRED')
+    if 'model_channel' in value:
+        from .model_channel import validate_model_channel
+        validate_model_channel(value)
     identifier(value['id'])
     if value.get('bridge') == 'a2a-0.3-jsonrpc':
         if value.get('isolation') is not None:raise RuntimeErrorCode('EXECUTION_ISOLATION_UNSUPPORTED')
@@ -43,6 +46,11 @@ def read_profile(path, *, value=None, allow_unfrozen_packages=False, package_rev
     config = dict(value['launch'])
     from .worker_tool_channel import profile_policy, POLICY_ENV, SOCKET_ENV
     environment=dict(config.get('environment',{}))
+    if 'DIOS_MODEL_SOCKET' in environment or 'DIOS_MODEL_POLICY_DIGEST' in environment:
+        raise RuntimeErrorCode('MODEL_CHANNEL_ENV_RESERVED')
+    if 'model_channel' in value:
+        from .store import digest
+        environment['DIOS_MODEL_POLICY_DIGEST']=digest(value['model_channel'])
     from .execution_isolation import POLICY_ENV as ISOLATION_ENV, policy as isolation_policy, validate as validate_isolation
     if ISOLATION_ENV in environment:raise RuntimeErrorCode('EXECUTION_ISOLATION_ENV_RESERVED')
     if value.get('isolation') is not None:
@@ -58,7 +66,8 @@ def read_profile(path, *, value=None, allow_unfrozen_packages=False, package_rev
         if value.get('governance',{}).get('mode')!='e2ag':raise RuntimeErrorCode('WORK_AUTHORIZATION_REQUIRED')
         environment[RECOVERY_ENV]=encoded(recovery_policy(value['recovery'])).decode('utf-8')
     config['environment']=environment
-    config['command'] = tuple(config['command'])
+    if 'model_channel' not in value or config.get('command') is not None:
+        config['command'] = tuple(config['command'])
     config['mounts'] = tuple(Mount(**m) for m in config.get('mounts', []))
     spec = LaunchSpec(**config)
     spec.validate()
@@ -194,16 +203,19 @@ class Worker:
         try:
             adapter = bind_attempt(self.adapter, a)
             managed_result = resident_tools = False
+            model_enabled = 'DIOS_MODEL_POLICY_DIGEST' in self.spec.environment
             required = ()
             catalog_digest = None
             if (isinstance(self.store, RuntimeStore) and run['input'].get('agent_ref')
-                    and (self.spec.command == ('--resident',) or callable(getattr(adapter, 'get_result', None)))):
+                    and (model_enabled or self.spec.command == ('--resident',) or callable(getattr(adapter, 'get_result', None)))):
                 from .execution_revisions import load_profile
                 raw, *_ = await load_profile(self.store.db, self.store.scope, run['input']['revision_ref'])
                 required = raw['agent_adapter']['requires']
                 managed_result = 'task-result-v2' in required and callable(getattr(adapter, 'get_result', None))
                 if getattr(adapter, 'resident_jsonl', False) != ('resident-jsonl-v1' in required):
                     raise RuntimeErrorCode('ADAPTER_CAPABILITY_MISSING')
+            if model_enabled and ('model-socket-v1' not in required or self.remote_tools or self.spec.network!='none'):
+                raise RuntimeErrorCode('MODEL_CHANNEL_PROFILE_INVALID')
             await authorized('execute')
             from .execution_isolation import from_spec as isolation_from_spec
             if isolation_from_spec(self.spec) and self.adapter.name!='local-docker-v1':
@@ -223,13 +235,18 @@ class Worker:
                 if any(m.target==MOUNT_PATH or m.target.startswith(MOUNT_PATH+'/') for m in self.spec.mounts+secret_mounts):
                     raise RuntimeErrorCode('SECRET_TARGET_CONFLICT')
                 policy=json.loads(self.spec.environment[POLICY_ENV]);uid=int(self.spec.user.split(':')[0])
-                channel=self.remote_tools.channel(binding,policy,uid) if self.remote_tools else WorkerToolChannel(self.tool_gate,binding,policy,uid)
+                if model_enabled:
+                    from .model_channel import ModelToolChannel
+                    channel=ModelToolChannel(self.tool_gate,binding,policy,uid,raw['model_channel'],self.authorization_verifier)
+                else:
+                    channel=self.remote_tools.channel(binding,policy,uid) if self.remote_tools else WorkerToolChannel(self.tool_gate,binding,policy,uid)
                 if resident_tools:
                     await channel.initialize()
                     from .store import digest
                     catalog_digest = digest({alias:reg['digest'] for alias,reg in channel.registered.items()})
                     # Only the gateway may resolve these references, at dispatch time.
                     refs = [r['credential_ref'] for r in channel.registered.values() if r.get('credential_ref')]
+                    if model_enabled:refs.append(channel.credential)
                     if (channel.worker_secret_refs or any(r not in refs for r in self.secret_requests)
                             or any(r not in self.secret_requests for r in refs)):
                         raise RuntimeErrorCode('SECRET_ACCESS_DENIED')
@@ -268,6 +285,7 @@ class Worker:
                               run['input']['work_policy_digest'], run['input']['work_scope_digest']])
             spec = replace(spec, environment=dict(spec.environment, DIOS_CONTEXT=context))
         if channel:spec=replace(spec,environment=dict(spec.environment,**{SOCKET_ENV:MOUNT_PATH+'/channel.sock'}))
+        if model_enabled:spec=replace(spec,environment=dict(spec.environment,DIOS_MODEL_SOCKET=MOUNT_PATH+'/model.sock'))
         bridge = JsonlBridge()
         sequence, phase, output_count = 0, 'claimed', 0
         last_receipt, code = None, None

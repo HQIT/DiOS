@@ -109,6 +109,33 @@ Harness 的选择与启动由 DiAgent 适配器负责。DSH 使用 [Headless SDK
 
 [工具联验](../../backend/tests/test_resident_docker.py)使用真实 DSH 和 Worker，模型与外部工具采用测试响应。前两项工作分别等待审批并使用不同的测试凭据，第三项等待审批时取消。预期同一实例、三个会话、两次派发，取消后移除容器。
 
+#### 受管模型凭据
+
+本地 Worker 在原工具目录旁提供一次任务有效的模型套接字。要求 [DiAgent 声明](https://github.com/HQIT/DiAgent/blob/987a779d2824913cd2a76bae9ded1a69c759d1f6/schema/dsh-resident-adapter.json)和 `agent_adapter.requires` 同时包含 `model-socket-v1`。沿用 E2AG、已授权的 `tool_channel.tools` 和非特权用户。禁止额外挂载和远端工具网关，明确设置 `launch.network` 为 `none`。按需运行可用 `command: null` 沿用镜像入口，常驻保持上述 `--resident` 及 `resident-tools-v1` 约束。
+
+在冻结配置中加入以下字段，已有工具的凭据引用须一并保留。
+
+```json
+{
+  "model_channel": {"model":"example","base_url":"https://model.example.org/v1","credential_ref":"inference"},
+  "secrets": [{"ref":"inference","version":"v1","target":"/run/secrets/inference"}]
+}
+```
+
+工作策略绑定更新后的配置摘要与 `secret_refs`。宿主凭据目录的 `inference` 条目沿用版本、范围、状态、允许的配置、路径和内容摘要，另外要求 `base_url` 与 `model` 同时匹配。此引用仅供模型请求使用，`target` 只用于沿用凭据描述格式。镜像内模型名保持一致，地址为 `http://127.0.0.1/v1`，省略 `api_key`。
+
+Worker 仅转发指定模型的 `POST /v1/chat/completions`。每次请求重新检查当前会话、执行所有权、工作授权与凭据。轮换时先备好新文件，再原子切换目录条目的路径与摘要。停用、摘要不符或授权失效会阻断后续请求。引用版本变化需重新冻结。任务结束关闭两侧连接并移除监听。[定向测试](../../backend/tests/test_model_channel.py)覆盖轮换及拒绝条件。
+
+Linux 本地 Docker、同一镜像、ecnu-max、并发 1。以 Worker 开始领取为起点，正文计至模型流首次返回非空内容，完成计至 Worker 返回。短文本用相同三条提示，按需和复用各取三次中位数。
+
+| 运行方式 | 发起模型请求 | 收到首段正文 | 工作完成 |
+| --- | ---: | ---: | ---: |
+| 按需启动 | 5.24 秒 | 5.70 秒 | 7.51 秒 |
+| 常驻首次启动（单次） | 7.71 秒 | 8.17 秒 | 9.87 秒 |
+| 常驻后续复用 | 2.42 秒 | 3.28 秒 | 4.90 秒 |
+
+常驻容器轮间内存约 204–225 MiB。另一次工具任务由测试身份经 E2AG 批准，模拟外部工具执行一次，模型请求两次，共 9.89 秒。审批任务单独计时。
+
 ## 停止与结果裁决
 
 受管任务以原 Run、Attempt、Worker 实例和执行代次为准。取消先获准时，迟到的完成提交不能生效。成功先提交时，后续取消返回原结果。重复取消返回当前状态。

@@ -71,6 +71,12 @@ class FileSecretMounts:
     def __init__(self,path,scope):self.path,self.scope=Path(path),scope
 
     def resolve(self,profile_id,requests):
+        return self._resolve(profile_id,requests)
+
+    def model_token(self,profile_id,request,base_url,model):
+        return self._resolve(profile_id,[request],destination=(base_url,model))
+
+    def _resolve(self,profile_id,requests,*,destination=None):
         try:config=json.loads(private_file(self.path,65536))
         except RuntimeErrorCode:raise
         except (ValueError,UnicodeError):raise RuntimeErrorCode('SECRET_CATALOG_INVALID') from None
@@ -88,7 +94,12 @@ class FileSecretMounts:
             path=Path(row.get('path',''))
             expected=row.get('sha256','')
             if not isinstance(expected,str) or not re.fullmatch('[0-9a-f]{64}',expected):raise RuntimeErrorCode('SECRET_DIGEST_REQUIRED')
-            if hashlib.sha256(private_file(path,16384)).hexdigest()!=expected:raise RuntimeErrorCode('SECRET_CONTENT_CHANGED')
+            if not destination and 'base_url' in row and 'model' in row:
+                raise RuntimeErrorCode('SECRET_ACCESS_DENIED')
+            if destination and (row.get('base_url'),row.get('model'))!=destination:
+                raise RuntimeErrorCode('SECRET_ACCESS_DENIED')
+            content=private_file(path,16384)
+            if hashlib.sha256(content).hexdigest()!=expected:raise RuntimeErrorCode('SECRET_CONTENT_CHANGED')
             if 'secret_ref' in row:
                 from .openbao_secrets import validate_config,validate_reference
                 try:validate_config(config.get('secret_store'));validate_reference(row['secret_ref'])
@@ -96,4 +107,8 @@ class FileSecretMounts:
                 managed.append(row)
             mounts.append(Mount(str(path.resolve()),request['target'],True))
         if managed:asyncio.run(verify_managed(config['secret_store'],managed))
+        if destination:
+            token=content.strip()
+            if not re.fullmatch(rb'[a-zA-Z0-9._~+/-]+=*',token):raise RuntimeErrorCode('SECRET_CONTENT_INVALID')
+            return token.decode('ascii')
         return tuple(mounts)

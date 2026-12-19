@@ -32,6 +32,8 @@ def adapter_descriptor(raw):
         name, files = "resident-docker-jsonl-v1", (*files, "resident_docker.py")
         if "resident-tools-v1" in raw["agent_adapter"]["requires"]:
             name, files = "resident-docker-tools-v1", (*files, "resident_tools.py", "worker_tool_channel.py")
+    if "model_channel" in raw:
+        files = (*files, "model_channel.py", "secret_provider.py")
     hashes = {
         f: hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()
         for f in files

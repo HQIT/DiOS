@@ -9,7 +9,7 @@ VERSION = "0.2"
 _NO_INPUT = object()
 CAPABILITIES = {
     "task-events-v1", "task-result-v2", "tool-interception",
-    "isolated-context", "confirmed-cancellation", "resident-jsonl-v1", "resident-tools-v1",
+    "isolated-context", "confirmed-cancellation", "resident-jsonl-v1", "resident-tools-v1", "model-socket-v1",
 }
 
 
@@ -87,6 +87,8 @@ def require_adapter(raw, lock, *, payload=_NO_INPUT):
         fail("ADAPTER_CAPABILITY_MISSING")
     resident_tools = "resident-tools-v1" in required
     channel = raw.get("tool_channel")
+    if ("model-socket-v1" in required) != ("model_channel" in raw):
+        fail("ADAPTER_BINDING_INVALID")
     if resident_tools and ("resident-jsonl-v1" not in required or not isinstance(channel, dict)
                            or set(channel) != {"tools"}):
         fail("ADAPTER_INSTANCE_POLICY_INVALID")
