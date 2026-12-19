@@ -86,6 +86,8 @@ flowchart LR
 
 MCP、Skills、Plugins 和受控能力包集中管理；查看来源、版本、依赖、许可证及准入状态，再为任务授权使用。
 
+[智能体适配器准入](docs/design/package-admission-44.md#智能体适配器准入)在冻结执行配置时核对契约版本、传输和能力，提交任务时按输入上限、包复核结果与 E2AG 授权决定能否入队。
+
 ![能力注册表：MCP、Skills、Plugins 与受控能力包](docs/design/evidence/package-catalog-zh-light-20261126.png)
 
 ### 在任务旁看到预算与授权

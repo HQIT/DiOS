@@ -46,9 +46,11 @@ def compile_profile(raw):
 
     # Copy before stripping Secret descriptors from the public configuration.
     raw = json.loads(json.dumps(raw, allow_nan=False))
+    from .adapter_contract import require_adapter
     from .package_payloads import validate_binding
 
     package_lock = validate_binding(raw)
+    require_adapter(raw, package_lock)
     from .application_contracts import require as require_application
 
     require_application(raw)
@@ -206,8 +208,10 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
     if "package_lock" in raw:
         if mode != "e2ag" or not authorized:
             raise RuntimeErrorCode("WORK_AUTHORIZATION_REQUIRED")
+        from .adapter_contract import require_adapter
         from .package_admission import require_lock
 
+        require_adapter(raw, raw["package_lock"], payload=value.get("payload", {}))
         value = dict(
             value, package_admissions=await require_lock(c, scope, raw["package_lock"])
         )

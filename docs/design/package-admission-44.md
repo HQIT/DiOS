@@ -30,6 +30,24 @@ DiOS 以固定包摘要为准入对象。包内容、来源版本、许可证或
 
 证据复用通用对象服务的 `file` 或 `artifact`，绑定版本、摘要和作用域；缺失、跨作用域、摘要不符、已删除或过期的证据阻断准入。来源、许可证适用性及能力实测由受信复核者确认。登记操作不运行包代码、不访问外部来源、不自动扩大工具权限。
 
+## 智能体适配器准入
+
+采用运行契约 0.2 时，将 [DiAgent 声明片段](https://github.com/HQIT/DiAgent/blob/bab7c869d5e1646cc25df1a4d498cf90563706e1/schema/adapter.schema.json)中的 `adapter` 和 `capabilities` 放入根包的 `declaration`，保留来源与许可。适配器标识、版本、Harness 版本、传输和输入上限随包摘要一起复核。声明不授予工具权限。
+
+以下为冻结执行配置的增量字段，`agent` 对应锁文件中唯一声明适配器的根包，类型为 `harness`。
+
+```json
+{
+  "agent_adapter": {"package": "agent", "contract_version": "0.2", "requires": []}
+}
+```
+
+- 编译时要求 E2AG、版本匹配、传输与 Worker 一致，且输入上限已核定。当前受管入口支持 `jsonl-v1`。DSH 样例使用 `task-files`，可登记，按 JSONL 启动会被拒绝。
+- 即使 `requires` 为空，根包也须具备上下文隔离、取消确认和原生工具拦截能力。额外要求由同一包满足，依赖包的能力不叠加。
+- 入队前按 Worker 对 `payload` 的 JSON 编码计算 UTF-8 字节数，并沿用现有包复核和 E2AG 授权检查。能力的真实行为由复核证据证明。
+
+包声明与执行配置须配对。两者均未启用适配器契约时，沿用原准入规则。
+
 ## 状态、授权与撤销
 
 ```mermaid
