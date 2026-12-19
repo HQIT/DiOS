@@ -121,7 +121,8 @@ async def take_instance(worker, binding, ref):
         if not old:
             return None
         until = old["remote"]["idle_until"]
-        subjects = (await c.execute(select(work.c.subject, work.c.actor, work.c.policy_digest).where(
+        subjects = (await c.execute(select(work.c.subject, work.c.actor, work.c.policy_digest,
+            runs.c.input["work_scope_digest"].as_string()).join(runs, runs.c.id == work.c.run_id).where(
             work.c.scope == store.scope, work.c.run_id.in_([old["run_id"], run["id"]])))).all()
         if (len(subjects) == 2 and subjects[0] == subjects[1] and await _enabled(c, store, old)
                 and (until is None or until > now)):
@@ -135,13 +136,16 @@ async def take_instance(worker, binding, ref):
                 remote=current["remote"], process_instance=current["process_instance"]))
             return current, dict(old)
     await _retire(store, bind_attempt(worker.adapter, old), old)
+    if (await store.get(old["run_id"]))["attempts"][-1]["remote"].get("disposition") != "removed":
+        raise RuntimeErrorCode("PROCESS_EXIT_NOT_CONFIRMED")
     return None
 
 
 async def reuse_instance(worker, adapter, previous, spec, binding):
     # The bound backend must atomically check the previous owner and process on transfer.
     handle = runtime_handle(previous)
-    obs = await adapter.observe(handle)
+    observer = bind_attempt(worker.adapter, previous) if getattr(adapter, 'resident_jsonl', False) else adapter
+    obs = await observer.observe(handle)
     if not _matches(previous, obs) or not obs.alive or obs.state != "idle":
         raise RuntimeErrorCode("PROCESS_CHANGED")
     store = worker.store

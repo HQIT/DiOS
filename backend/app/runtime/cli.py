@@ -266,7 +266,7 @@ async def execute(args):
                 args.revision_ref, *extra_revisions = args.revision_ref
             if args.revision_ref:
                 from .execution_revisions import load_profile
-                _,profile_id,spec,mode,secret_requests=await load_profile(db,args.scope,args.revision_ref)
+                raw,profile_id,spec,mode,secret_requests=await load_profile(db,args.scope,args.revision_ref)
             else:
                 profile_id,spec=read_profile(args.profile)
                 mode,secret_requests=security_profile(args.profile)
@@ -302,7 +302,12 @@ async def execute(args):
                 from .mcp_tool_transport import McpHttpTransport
                 tool_gate=ToolInvocations(store,policy,FileToolCatalog(args.tools_file),artifacts,McpHttpTransport(),
                     FileApprovers(args.approvers_file) if args.approvers_file else None,secrets)
-            runner = Worker(store,DockerRuntimeAdapter(args.scope),profile_id,spec,artifacts,
+            if args.revision_ref and "resident-jsonl-v1" in raw.get("agent_adapter", {}).get("requires", []):
+                from .resident_docker import ResidentDocker
+                adapter = ResidentDocker(store)
+            else:
+                adapter = DockerRuntimeAdapter(args.scope)
+            runner = Worker(store,adapter,profile_id,spec,artifacts,
                 timeout=args.timeout,poll_interval=args.poll_interval,
                 authorization_verifier=WorkAuthorizationVerifier(store,policy) if mode=='e2ag' else None,
                 secret_requests=secret_requests,

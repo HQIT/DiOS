@@ -118,7 +118,7 @@ class RuntimeStore:
     async def submit(self, key, value, *, authorization=None, submission_digest=None, admission_guard=None, parent_binding=None, revision_ref=None, deployment_id=None, deployment_rollout_id=None):
         identifier(key)
         if not isinstance(value, dict): raise RuntimeErrorCode("INVALID_ARGUMENT")
-        if {'revision_ref','revision_digest','package_admissions','agent_ref'}.intersection(value):raise RuntimeErrorCode('REVISION_BINDING_SERVER_OWNED')
+        if {'revision_ref','revision_digest','package_admissions','agent_ref','work_scope_digest'}.intersection(value):raise RuntimeErrorCode('REVISION_BINDING_SERVER_OWNED')
         if {'deployment_id','deployment_rollout_id'}.intersection(value):raise RuntimeErrorCode('DEPLOYMENT_BINDING_SERVER_OWNED')
         if deployment_id is not None:
             identifier(deployment_id)
@@ -141,6 +141,9 @@ class RuntimeStore:
             value=dict(value,submission_digest=submission_digest)
         if authorization is not None:
             bounded(authorization)
+            if 'work_scope' in authorization:
+                identifier(authorization['work_scope'])
+                value = dict(value, work_scope_digest=digest(authorization['work_scope']))
             if authorization.get('delegation_ref'):
                 value=dict(value,delegation_ref=authorization['delegation_ref'])
             elif 'delegation_ref' in value:raise RuntimeErrorCode('DELEGATION_BINDING_MISMATCH')

@@ -195,10 +195,13 @@ class Worker:
             adapter = bind_attempt(self.adapter, a)
             managed_result = False
             if (isinstance(self.store, RuntimeStore) and run['input'].get('agent_ref')
-                    and callable(getattr(adapter, 'get_result', None))):
+                    and (self.spec.command == ('--resident',) or callable(getattr(adapter, 'get_result', None)))):
                 from .execution_revisions import load_profile
                 raw, *_ = await load_profile(self.store.db, self.store.scope, run['input']['revision_ref'])
-                managed_result = 'task-result-v2' in raw['agent_adapter']['requires']
+                required = raw['agent_adapter']['requires']
+                managed_result = 'task-result-v2' in required and callable(getattr(adapter, 'get_result', None))
+                if getattr(adapter, 'resident_jsonl', False) != ('resident-jsonl-v1' in required):
+                    raise RuntimeErrorCode('ADAPTER_CAPABILITY_MISSING')
             await authorized('execute')
             from .execution_isolation import from_spec as isolation_from_spec
             if isolation_from_spec(self.spec) and self.adapter.name!='local-docker-v1':
@@ -243,6 +246,11 @@ class Worker:
         spec = replace(self.spec, mounts=self.spec.mounts+secret_mounts, environment=dict(self.spec.environment,
             DIOS_RUN_ID=a['run_id'], DIOS_ATTEMPT_ID=a['id'],
             DIOS_WORK_INPUT=encoded(run['input'].get('payload',{})).decode('utf-8')))
+        if getattr(adapter, 'resident_jsonl', False):
+            from .store import digest
+            context = digest([self.store.scope, run['input']['agent_ref'], run['input']['revision_ref'],
+                              run['input']['work_policy_digest'], run['input']['work_scope_digest']])
+            spec = replace(spec, environment=dict(spec.environment, DIOS_CONTEXT=context))
         if channel:spec=replace(spec,environment=dict(spec.environment,**{SOCKET_ENV:MOUNT_PATH+'/channel.sock'}))
         bridge = JsonlBridge()
         sequence, phase, output_count = 0, 'claimed', 0
@@ -298,6 +306,8 @@ class Worker:
             await self.store.heartbeat(*binding)
             if budget_deadline is not None and time.monotonic() >= budget_deadline:
                 raise RuntimeErrorCode('RUN_BUDGET_EXHAUSTED')
+            if getattr(adapter, 'resident_jsonl', False):
+                await authorized('execute')
             observation = (await asyncio.wait_for(reuse_instance(self, adapter, previous, spec, binding), min(5, self.timeout)) if previous
                            else await adapter.start(handle, spec))
             await observe(observation)
@@ -596,7 +606,7 @@ class Worker:
             finally:
                 try:
                     if active: await asyncio.gather(*active, return_exceptions=True)
-                    if self.stopping and isinstance(self.store, RuntimeStore):
+                    if (self.stopping or (once and getattr(self.adapter, 'resident_jsonl', False))) and isinstance(self.store, RuntimeStore):
                         from .managed_instance import maintain_instances
                         await maintain_instances(self, len(self._revisions))
                 finally:
