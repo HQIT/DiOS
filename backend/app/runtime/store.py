@@ -42,6 +42,10 @@ def identifier(value):
     if not isinstance(value, str) or not value or len(value) > 160:
         raise RuntimeErrorCode('INVALID_IDENTIFIER')
 
+def runtime_handle(attempt):
+    """The control plane owns this binding. Older launches used the Attempt ID."""
+    return attempt['remote'].get('runtime_instance_id', attempt['id'])
+
 def _require_runtime_exit(attempt, evidence_ref=None):
     launch = attempt['remote'].get('launch', {})
     obs = attempt['remote'].get('runtime', {})
@@ -49,7 +53,8 @@ def _require_runtime_exit(attempt, evidence_ref=None):
     if (not launch or obs.get('alive') is not False or obs.get('state') not in {'exited','dead'}
             or not isinstance(process, str) or not process):
         raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
-    if (launch.get('handle') != attempt['id'] or obs.get('handle') != attempt['id']
+    handle = runtime_handle(attempt)
+    if (launch.get('handle') != handle or obs.get('handle') != handle
             or not launch.get('adapter') or launch['adapter'] != obs.get('adapter')
             or not launch.get('worker_boot_id') or launch['worker_boot_id'] != obs.get('worker_boot_id')
             or (attempt['process_instance'] and attempt['process_instance'] != process)
@@ -258,6 +263,8 @@ class RuntimeStore:
                 epoch=epoch, authorization_epoch=run['authorization_epoch'], lease_until=now+lease_seconds,
                 state='claimed', session_id=None, process_id=None, process_instance=None, last_sequence=0,
                 report_digest=None, remote={}, error=None, last_output_at=None, started_at=now, finished_at=None)
+            if run['input'].get('agent_ref'):
+                record['remote']['runtime_instance_id'] = 'rt-' + uuid4().hex
             await c.execute(attempts.insert().values(**record))
             await reserve_consumption(c,self.scope,run,aid,now)
             await claimed(c,self.scope,record,recovery_policy,now)
@@ -339,8 +346,15 @@ class RuntimeStore:
                 changes.update(process_id=process_id, process_instance=process_instance)
             if remote is not None:
                 # Only observe_process can supply managed lifecycle evidence.
-                if run['input'].get('agent_ref') and (not isinstance(remote,dict) or 'runtime' in remote or 'launch' in a['remote']):
+                if not isinstance(remote, dict) or 'runtime_instance_id' in remote:
                     raise RuntimeErrorCode('INVALID_REPORT')
+                if run['input'].get('agent_ref') and ('runtime' in remote or 'launch' in a['remote']):
+                    raise RuntimeErrorCode('INVALID_REPORT')
+                if 'runtime_instance_id' in a['remote']:
+                    launch = remote.get('launch')
+                    if not isinstance(launch, dict) or launch.get('handle') != runtime_handle(a):
+                        raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
+                    remote = dict(remote, runtime_instance_id=runtime_handle(a))
                 changes['remote'] = remote
             if output_excerpt is not None:
                 changes['remote']=dict(changes.get('remote',a['remote']),progress={'text':output_excerpt})
@@ -556,10 +570,13 @@ class RuntimeStore:
         from dataclasses import asdict
         async with self.db.transaction(self.scope) as c:
             run, a, now = await self._owned(c, *binding)
+            if observation.handle != runtime_handle(a):
+                raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
             value = dict(asdict(observation), adapter=adapter, worker_boot_id=boot_id, observed_at=now)
             bounded(value)
             old = a['remote'].get('runtime', {})
-            if old.get('process_instance') and observation.process_instance and old['process_instance'] != observation.process_instance:
+            original = a['process_instance'] or old.get('process_instance')
+            if original and observation.process_instance and original != observation.process_instance:
                 raise RuntimeErrorCode('PROCESS_CHANGED')
             changes = {'remote':dict(a['remote'], runtime=value)}
             if observation.pid and observation.process_instance:
@@ -572,7 +589,8 @@ class RuntimeStore:
         identifier(code)
         async with self.db.transaction(self.scope) as c:
             run, a, now = await self._owned(c, *binding)
-            if a['state']!='claimed' or a['process_instance'] or a['process_id'] or a['session_id'] or a['remote']:
+            from .faults import unlaunched
+            if a['state']!='claimed' or not unlaunched(a):
                 raise RuntimeErrorCode('LAUNCH_ALREADY_STARTED')
             state,error='failed',{'code':code}
             if retry_unlaunched or code=='SECRET_PROVIDER_UNAVAILABLE':
@@ -697,7 +715,10 @@ class RuntimeStore:
                 epoch=a['epoch'], authorization_epoch=a['authorization_epoch'])
             if any(receipt.get(k) != v for k, v in expected.items()):
                 raise RuntimeErrorCode('EXIT_RECEIPT_BINDING_MISMATCH')
-            if obs['handle'] != a['id'] or (a['process_instance'] and a['process_instance'] != obs['process_instance']):
+            handle = runtime_handle(a)
+            if a['remote'].get('launch', {}).get('handle') != handle or obs['handle'] != handle:
+                raise RuntimeErrorCode('RUNTIME_BINDING_NOT_FOUND')
+            if a['process_instance'] and a['process_instance'] != obs['process_instance']:
                 raise RuntimeErrorCode('PROCESS_CHANGED')
             if a['session_id'] and a['session_id'] != session_id: raise RuntimeErrorCode('SESSION_CHANGED')
             if run['revoked'] or run['authorization_epoch'] != a['authorization_epoch']:

@@ -1,7 +1,9 @@
 """Contract 0.2 admission uses reviewed harness packages and existing E2AG grants."""
 
 import asyncio
+from dataclasses import replace
 import unittest
+from unittest.mock import patch
 
 import test_runtime_capacity as fixtures
 from app.runtime.authorization import authorize_work
@@ -13,7 +15,9 @@ from app.runtime.package_payloads import tree_descriptor
 from app.runtime.revisions import Revisions
 from app.runtime.store import RuntimeStore
 from app.runtime.work_authorizations import WorkAuthorizationVerifier
-from app.runtime.worker import read_profile
+from app.runtime.worker import Worker, read_profile
+from app.runtime.artifacts import LocalArtifacts
+from test_runtime_worker import FakeAdapter
 from package_admission_fixtures import admit_fixture, declared
 from test_execution_revisions import profile
 from test_package_lock import package, requirement
@@ -159,7 +163,64 @@ class SubmissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.store.get(first["id"]))["state"], "cancelled")
         async with self.db.read(self.scope) as c:
             self.assertFalse((await queue_status(c, self.scope, second))["blocked"])
-        self.assertEqual((await other.claim(*right, **new))["run_id"], second["id"])
+        pending = await other.claim(*right, **new)
+        self.assertEqual(pending["run_id"], second["id"])
+        await other.reject_unlaunched((second["id"], pending["id"], *right, pending["epoch"]), "PROFILE_CHANGED")
+        self.assertEqual((await other.get(second["id"]))["state"], "failed")
+
+    async def test_managed_retry_binds_new_instance_and_recovers_original_exit(self):
+        item = manifest(harness())
+        await admit_fixture(self.db, self.scope, self.root, item)
+        raw = frozen(item)
+        raw.pop("tool_channel")
+        saved = await Revisions(self.db, self.scope).create("revision", compile_profile(raw), actor="operator")
+        ref = saved["revision"]["id"]
+        _, name, spec, _, _ = await load_profile(self.db, self.scope, ref)
+        policy, grant = policy_fixture(self.root, name, spec)
+        profile = dict(runtime_profile=name, profile_digest=spec.fingerprint(), payload={})
+        run = await self.store.submit("run", profile, authorization=grant, revision_ref=ref)
+        owner = await self.worker()
+        first = await self.store.claim(*owner, profile_id=name, profile_digest=spec.fingerprint(), revision_ref=ref)
+        binding = (run["id"], first["id"], *owner, first["epoch"])
+        verifier = WorkAuthorizationVerifier(self.store, policy)
+        await authorize_work(self.store, run, first, "execute", verifier=verifier)
+        old = first["remote"]["runtime_instance_id"]
+        with self.assertRaisesRegex(RuntimeErrorCode, "INVALID_REPORT"):
+            await self.store.report(*binding, 1, "preparing", remote={"runtime_instance_id": "other"})
+        with self.assertRaisesRegex(RuntimeErrorCode, "RUNTIME_BINDING_NOT_FOUND"):
+            await self.store.report(*binding, 1, "preparing", remote={"launch": {"handle": first["id"]}})
+        adapter = FakeAdapter()
+        async def observe(obs):
+            await self.store.observe_process(binding, obs, adapter=adapter.name, boot_id="boot")
+        await self.store.report(*binding, 1, "preparing", remote={"launch": {"handle": old, "adapter": adapter.name}})
+        with self.assertRaisesRegex(RuntimeErrorCode, "RUNTIME_BINDING_NOT_FOUND"):
+            await observe(adapter.observation(first["id"]))
+        original = adapter.observation(old)
+        await observe(replace(original, state="running", alive=True, pid=123, exit_code=None))
+        await observe(replace(original, state="absent", process_instance=None, exit_code=None))
+        with self.assertRaisesRegex(RuntimeErrorCode, "PROCESS_CHANGED"):
+            await observe(replace(original, process_instance="replacement"))
+        await self.store.mark_unknown(binding, "CONTROL_PLANE_UNAVAILABLE")
+        await self.store.reconcile_absent(run["id"], (await self.store.get(run["id"]))["version"], "absent")
+        await self.store.retry(run["id"], (await self.store.get(run["id"]))["version"])
+
+        worker = Worker(self.store, adapter, name, spec, LocalArtifacts(self.root / "artifacts"),
+                        revision_ref=ref, authorization_verifier=verifier)
+        with patch.object(self.store, "complete", side_effect=ConnectionError), self.assertRaises(ConnectionError):
+            await worker.once()
+        current = await self.store.get(run["id"])
+        second = next(a for a in current["attempts"] if a["id"] == current["attempt_id"])
+        handle = second["remote"]["runtime_instance_id"]
+        self.assertNotIn(handle, (old, second["id"]))
+        self.assertEqual(second["remote"]["launch"]["handle"], handle)
+        receipt = worker.receipts.load(second)
+        self.assertEqual(receipt["observation"]["handle"], handle)
+        receipt["observation"]["handle"] = old
+        with self.assertRaisesRegex(RuntimeErrorCode, "RUNTIME_BINDING_NOT_FOUND"):
+            await self.store.resolve_exit(current, second, receipt, worker.artifacts,
+                                          session_id=second["session_id"], result_key=None, failure="PROCESS_EXITED")
+        self.assertEqual((await worker.recover())[0]["state"], "succeeded")
+        self.assertEqual(adapter.started, 1)
 
     async def test_verified_package_still_requires_authority_and_bounded_input(self):
         item = manifest(harness())
