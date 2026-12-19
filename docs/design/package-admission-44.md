@@ -60,6 +60,23 @@ Worker 根据启动记录核对执行句柄、运行适配器、节点启动标�
 
 工具已派发或结果未知时，保留占用并等待核实，禁止自动重放。撤权仍阻止后续执行和成果接收。核实原工具回执后可继续对账。尚未派发的审批请求随任务终止关闭。
 
+### DSH Headless 联验
+
+[定向用例](../../backend/tests/test_headless_worker.py)运行真实 Docker Worker、E2AG、DiAgent 和 DSH。模型端点在隔离网络内返回固定工具请求，工具端记录调用。测试不使用外部模型凭据。
+
+| 场景 | 验收条件 |
+| --- | --- |
+| 批准 | 模型只看到获准的 `lookup`。审批前零调用，批准后按原参数执行一次，结果回到 DSH，原 Attempt 成功并回收容器 |
+| 等待审批时取消 | 工具零调用，未派发请求关闭。原会话和进程实例保持一致，Worker 核实退出、回收容器，迟到的完成提交被拒绝 |
+
+在本机 Linux Docker 上用非 root 用户执行。准备[受管任务镜像](https://github.com/HQIT/DiAgent/blob/164f3ee1968f02e3d362a0aa8918012b2b2ecf59/README.md#dsh-受管执行入口)，工作目录为 `/app`，入口为 `node --disable-sigusr1 dist/task/managed.js`，镜像内的 `python3 -I` 可导入 `dios_sdk.mcp`。联验使用 DSH 和 SDK Client 0.2.2-rc.3、dios-sdk 0.1.23。测试配置沿用 `NARB_DISABLE_NATIVE_CACHE=1`，直接加载镜像中的原生模块，保留 Worker 的只读根文件系统和 `/tmp` 的 `noexec`。
+
+```sh
+cd backend
+DIOS_TEST_DOCKER=1 DIOS_TEST_DSH_IMAGE='<本地镜像 ID>' PYTHONPATH=.:tests:../sdk/python/src \
+  python -m unittest -v test_headless_worker
+```
+
 ## 状态、授权与撤销
 
 ```mermaid

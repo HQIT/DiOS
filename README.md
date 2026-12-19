@@ -33,13 +33,15 @@ flowchart TB
     P[No.N1 · 企业的第 N+1 个部门<br/>员工与岗位 · 人工协作<br/>业务工作流]
     D[DiOS · 通用能力底座<br/>任务与事件 · E2AG 治理<br/>身份 · 资源 · 预算<br/>执行恢复 · 对象证据<br/>能力注册 · 运行观测]
     I[Infrastructure<br/>Linux / WSL · 容器 · K8s<br/>存储与网络]
-    H[Agentic Harness<br/>Cursor · Codex<br/>DeepSeek Harness<br/>DiAgent]
+    M[DiAgent<br/>智能体运行时适配层]
+    H[Agentic Harness<br/>Cursor · Codex<br/>DeepSeek Harness]
     T[能力生态<br/>MCP Servers<br/>Skills · Plugins]
     A --> P
     P -->|版本化 API / SDK / 事件| D
     A -.直接组合能力.-> D
     D -->|调度与生命周期| I
-    D <-->|ACP / A2A / 适配器| H
+    D <-->|受管执行契约| M
+    M <-->|Harness 原生接口| H
     D <-->|登记 · 授权 · 调用| T
     style D fill:#eaf1ff,stroke:#4263eb,stroke-width:3px,color:#14244d
 ```
@@ -52,8 +54,9 @@ flowchart TB
 flowchart TB
     S[API / 事件 / 定时触发] --> R[持久任务<br/>固定输入与幂等键]
     R --> G[E2AG 授权<br/>资源与预算准入]
-    G --> W[独立 Worker<br/>Harness 执行]
-    W --> C[受控工具调用<br/>权限 / 审批 / 撤权重检]
+    G --> W[Worker<br/>运行监管与退出确认]
+    W --> A[DiAgent 适配器<br/>DSH Headless]
+    A -->|Worker 工具通道| C[受控工具调用<br/>权限 / 审批 / 撤权重检]
     C --> O[结果校验<br/>产物 · 来源 · 用量]
     W -->|退出或失联| U[保留 Attempt 与预算<br/>对账执行状态]
     U -->|核验原会话和结果| O
@@ -113,6 +116,7 @@ MCP、Skills、Plugins 和受控能力包集中管理；查看来源、版本、
 | 企业目录到执行权限 | 独立目录桥接包在线同步受管身份；部门隔离、移组/停用拦截、限流与中断恢复、旧授权拒绝，42 项测试通过 | [目录授权接入](https://github.com/HQIT/No.N1/blob/main/docs/design/directory-mapping-36.md) |
 | Worker 故障与资源预算 | 双机共享预算、Worker 退出后原尝试恢复、网络重连与离线撤权通过 | [预算与恢复](docs/design/resource-recovery-45.md) |
 | 外部智能体执行 | Cursor ACP 首条任务、审批、工具、报告与恢复路径已有真实执行证据 | [Harness 治理](docs/design/review-harness-58.md) |
+| DSH 无界面执行 | 真实容器通过 Worker 和 E2AG 联验。批准后工具只调用一次，等待审批时取消则零调用，迟到结果被拒绝 | [联验范围与复现](docs/design/package-admission-44.md#dsh-headless-联验) |
 | 数字员工到可追溯任务 | 独立员工注册包共享岗位模板、发布绑定执行版本、关联真实任务；停用触发 E2AG 撤权 | [员工发布与任务闭环](https://github.com/HQIT/No.N1/blob/main/docs/design/workforce-registry-37.md) |
 | 从执行结果到业务确认 | WorkItem 关联员工、Run 与成果；人工退回后新建返工轮次，逐轮保留目标、成果和决策，撤权后拒绝后续动作 | [工作项、返工与人工确认](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md) |
 | 多岗位共同完成一项工作 | 父项固定分工，子项独立执行、返工和确认；父级逐项核验成果权限后汇总复核 | [多岗位协作](https://github.com/HQIT/No.N1/blob/main/docs/design/workitem-40.md#多岗位拆分与父级复核) |
