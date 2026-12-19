@@ -9,7 +9,7 @@ from .package_lock import fail
 
 
 def declaration(value):
-    if not isinstance(value, dict) or set(value) != {
+    if not isinstance(value, dict) or set(value) - {"adapter"} != {
         "source",
         "license",
         "capabilities",
@@ -54,4 +54,9 @@ def declaration(value):
         or len(set(capabilities)) != len(capabilities)
     ):
         fail("PACKAGE_CAPABILITIES_INVALID")
-    return {"source": source, "license": license, "capabilities": sorted(capabilities)}
+    result = {"source": source, "license": license, "capabilities": sorted(capabilities)}
+    if "adapter" in value:
+        from .adapter_contract import validate
+
+        result["adapter"] = validate(value["adapter"], capabilities)
+    return result

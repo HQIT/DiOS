@@ -1,0 +1,87 @@
+"""Managed adapter 0.2 requirements for immutable execution profiles."""
+
+import re
+
+from .package_lock import NAME, fail
+from .store import encoded
+
+VERSION = "0.2"
+_NO_INPUT = object()
+CAPABILITIES = {
+    "task-events-v1", "task-result-v2", "tool-interception",
+    "isolated-context", "confirmed-cancellation",
+}
+
+
+def validate(adapter, capabilities):
+    """Validate the declaration covered by the package digest and review."""
+    if not isinstance(adapter, dict) or set(adapter) != {
+        "contract_version", "id", "version", "harness", "harness_version",
+        "transport", "max_input_bytes",
+    }:
+        fail("ADAPTER_DECLARATION_INVALID")
+    if adapter["contract_version"] != VERSION:
+        fail("ADAPTER_VERSION_UNSUPPORTED")
+    for key in ("id", "harness"):
+        if not isinstance(adapter[key], str) or not NAME.fullmatch(adapter[key]):
+            fail("ADAPTER_DECLARATION_INVALID")
+    for key in ("version", "harness_version"):
+        if not isinstance(adapter[key], str) or not re.fullmatch(
+            r"[0-9][A-Za-z0-9.+_-]{0,79}", adapter[key]
+        ):
+            fail("ADAPTER_DECLARATION_INVALID")
+    limit = adapter["max_input_bytes"]
+    if limit is not None and (type(limit) is not int or limit < 1):
+        fail("ADAPTER_INPUT_LIMIT_INVALID")
+    if adapter["transport"] not in ("task-files", "jsonl-v1"):
+        fail("ADAPTER_TRANSPORT_UNSUPPORTED")
+    if not set(capabilities) <= CAPABILITIES:
+        fail("ADAPTER_CAPABILITY_UNKNOWN")
+    return adapter
+
+
+def require_adapter(raw, lock, *, payload=_NO_INPUT):
+    """Match one reviewed root, never the union of dependency capabilities."""
+    packages = [
+        row["manifest"] for row in (lock["packages"] if lock else [])
+        if "adapter" in row["manifest"].get("declaration", {})
+    ]
+    if not packages and "agent_adapter" not in raw:
+        return
+    request = raw.get("agent_adapter")
+    if (
+        len(packages) != 1
+        or not isinstance(request, dict)
+        or set(request) != {"package", "contract_version", "requires"}
+        or not isinstance(raw.get("governance"), dict)
+        or raw["governance"].get("mode") != "e2ag"
+    ):
+        fail("ADAPTER_BINDING_INVALID")
+    package = packages[0]
+    if (
+        package["kind"] != "harness"
+        or package["name"] != request["package"]
+        or not any(root["name"] == package["name"] for root in lock["roots"])
+    ):
+        fail("ADAPTER_BINDING_INVALID")
+    declaration = package["declaration"]
+    adapter = declaration["adapter"]
+    if request["contract_version"] != adapter["contract_version"]:
+        fail("ADAPTER_VERSION_UNSUPPORTED")
+    if adapter["transport"] != raw.get("bridge"):
+        fail("ADAPTER_TRANSPORT_UNSUPPORTED")
+    if adapter["max_input_bytes"] is None:
+        fail("ADAPTER_INPUT_LIMIT_INVALID")
+    required = request["requires"]
+    if (
+        not isinstance(required, list)
+        or any(not isinstance(c, str) for c in required)
+        or len(set(required)) != len(required)
+    ):
+        fail("ADAPTER_REQUIREMENTS_INVALID")
+    # Native tools must remain controllable even when no tools are granted.
+    baseline = {"confirmed-cancellation", "isolated-context", "tool-interception"}
+    if not baseline.union(required) <= set(declaration["capabilities"]):
+        fail("ADAPTER_CAPABILITY_MISSING")
+    if payload is not _NO_INPUT and len(encoded(payload)) > adapter["max_input_bytes"]:
+        fail("ADAPTER_INPUT_TOO_LARGE")
