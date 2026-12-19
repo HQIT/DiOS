@@ -46,7 +46,7 @@ def require_adapter(raw, lock, *, payload=_NO_INPUT):
         row["manifest"] for row in (lock["packages"] if lock else [])
         if "adapter" in row["manifest"].get("declaration", {})
     ]
-    if not packages and "agent_adapter" not in raw:
+    if not packages and "agent_adapter" not in raw and "instance_policy" not in raw:
         return
     request = raw.get("agent_adapter")
     if (
@@ -85,5 +85,14 @@ def require_adapter(raw, lock, *, payload=_NO_INPUT):
     baseline = {"confirmed-cancellation", "isolated-context", "tool-interception"}
     if not baseline.union(required) <= set(declaration["capabilities"]):
         fail("ADAPTER_CAPABILITY_MISSING")
+    if "instance_policy" in raw:
+        policy = raw["instance_policy"]
+        if not isinstance(policy, dict) or "task-result-v2" not in required or not (
+            policy == {"mode": "resident"} or (
+                set(policy) == {"mode", "idle_seconds"} and policy["mode"] == "warm"
+                and type(policy["idle_seconds"]) is int and policy["idle_seconds"] > 0
+            )
+        ):
+            fail("ADAPTER_INSTANCE_POLICY_INVALID")
     if payload is not _NO_INPUT and len(encoded(payload)) > adapter["max_input_bytes"]:
         fail("ADAPTER_INPUT_TOO_LARGE")
