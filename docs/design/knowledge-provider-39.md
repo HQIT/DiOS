@@ -47,7 +47,24 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 
 ## 手动索引任务与受限发布
 
-[知识索引契约 v1](../../contracts/runtime/knowledge-index-v1.json) 定义受管任务的消息与发布条件。当前交付为契约，运行时仍使用文本直读。能力发现尚未声明持久索引，不能将来源绑定的 `applied` 或一次成功的全文查询显示为索引已发布。
+[知识索引契约 v1](../../contracts/runtime/knowledge-index-v1.json) 定义受管任务的消息与发布条件。当前已有受管提交和条件发布接口，默认部署仍使用文本直读。能力发现尚未声明持久索引，不能将来源绑定的 `applied` 或一次成功的全文查询显示为索引已发布。
+
+### 运行时与 SDK
+
+公开接口位于现有 Runtime 根路径。SDK 0.1.24 增加下列方法。仅在提供受管索引扩展并且调用者具有执行主体时，能力发现才增加 index.submit、index.status、index.cancel。现有两个读穿 Provider 保持原状。
+
+| 请求 | TaskClient 方法 | 约束 |
+|---|---|---|
+| POST /knowledge/index-target | knowledge_index_target | 输入不可变对象引用，返回已批准的 target 与 active_generation_id。缺少已登记来源或处理配置时不创建任务 |
+| POST /knowledge/index-jobs | submit_knowledge_index | 提交下方 submit。复用 Run 幂等回执、动态输入和 E2AG 准入 |
+| GET /knowledge/index-jobs/{id} | knowledge_index_status | 操作 ID 等于 Run ID。按当前主体、来源及版本复核后读取执行记录 |
+| POST /knowledge/index-jobs/{id}/cancel | cancel_knowledge_index | 路径与消息 ID 必须一致，使用 Run 版本竞争，已发布拒绝取消 |
+
+[运行时接口](../../backend/app/services/knowledge_index.py) 通过 Provider 的 index_backend 扩展解析已获准的精确来源与配置。profile_ref.version 固定为执行配置摘要。只有启用 E2AG 的动态输入配置可用。现有已上传对象需要先有匹配的活动来源，应用不能自行创建受信任绑定。
+
+提交事务内 reserve 固定当前票据和预期代次。受管执行配置通过权限 knowledge.index.build 发起构建，参数仅包含 target。构建成功且产生可信验证证据后，由受信服务端适配器在当前 Attempt 和租约仍有效时调用 publish_verified。发布对同一资源另查 knowledge.index.publish 权限，沿用现有委托与策略校验。head、verification 和 activate 必须复用传入事务，切换指针和记录 knowledge.index.published 同时提交。远端候选须预先准备好，事务内只切换本地指针。发布后按操作查询回执。
+
+当前范围包含服务端契约、Run 状态映射与内部发布入口。持久索引 Provider、候选生成、验证实现及其完成回调待选型。未启用该扩展时，现有查询不会生成索引任务。验证和发布阶段仅在具备对应事实时展示，当前无中间百分比。
 
 ### 谁可以发起和发布
 

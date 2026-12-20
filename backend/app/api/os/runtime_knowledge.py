@@ -1,7 +1,30 @@
 """Business-neutral knowledge API; caller identity comes from runtime service."""
 from fastapi import Depends
 from pydantic import BaseModel, ConfigDict, Field
+from app.runtime.database import RuntimeErrorCode
+from app.services.knowledge_index import IndexJobs
 from app.services.knowledge_providers import knowledge_provider
+
+
+class IndexMessage(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+
+
+class IndexTarget(IndexMessage):
+    source_id: str = Field(min_length=1, max_length=160, pattern=r'\S')
+    source_revision: int = Field(ge=1)
+    object_ref: dict
+    profile_ref: dict[str, str]
+
+
+class IndexSubmission(IndexMessage):
+    target: IndexTarget
+    idempotency_key: str = Field(min_length=1, max_length=160, pattern=r'\S')
+
+
+class IndexCancellation(IndexMessage):
+    operation_id: str = Field(min_length=1, max_length=160, pattern=r'\S')
+    expected_version: int = Field(ge=1)
 
 
 class KnowledgeQuery(BaseModel):
@@ -25,7 +48,34 @@ def register(router, service):
 
     @router.get('/knowledge/capabilities')
     async def capabilities(s=dependency):
-        return knowledge_provider(s).capabilities()
+        provider = knowledge_provider(s)
+        caps = provider.capabilities()
+        if getattr(provider, 'index_backend', None) and s.principal:
+            return dict(caps, operations=[*caps['operations'], 'index.submit', 'index.status', 'index.cancel'])
+        return caps
+
+    @router.post('/knowledge/index-target')
+    async def target(ref: dict, s=dependency):
+        jobs = IndexJobs(knowledge_provider(s))
+        target = await jobs.resolve(ref)
+        async with s.db.transaction(s.scope) as c:
+            await jobs.guard(c, target)
+            _, _, active = await jobs.backend.head(c, target)
+        return dict(target=target, active_generation_id=active)
+
+    @router.post('/knowledge/index-jobs')
+    async def submit(body: IndexSubmission, s=dependency):
+        return await IndexJobs(knowledge_provider(s)).submit(body.target.model_dump(), body.idempotency_key)
+
+    @router.get('/knowledge/index-jobs/{operation_id}')
+    async def status(operation_id: str, s=dependency):
+        return await IndexJobs(knowledge_provider(s)).status(operation_id)
+
+    @router.post('/knowledge/index-jobs/{operation_id}/cancel')
+    async def cancel(operation_id: str, body: IndexCancellation, s=dependency):
+        if body.operation_id != operation_id:
+            raise RuntimeErrorCode('INVALID_INDEX_TARGET')
+        return await IndexJobs(knowledge_provider(s)).status(operation_id, cancel_version=body.expected_version)
 
     @router.post('/knowledge/search')
     async def search(body: KnowledgeQuery, s=dependency):
