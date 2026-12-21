@@ -29,8 +29,9 @@ class FileToolCatalog:
         fields={'enabled','transport','url','name','permission','approval_required','input_schema','result_schema','credential_ref','policy_evaluator'}
         if set(row)-fields:raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
         if row.get('transport')=='knowledge-local':
-            if ('url' in row or 'credential_ref' in row or row.get('name')!='search_scoped'
-                    or not isinstance(row.get('permission'),dict) or row['permission'].get('action')!='knowledge.search'):
+            if ('url' in row or 'credential_ref' in row or row.get('name') not in ('search_scoped', 'build_index')
+                    or not isinstance(row.get('permission'),dict) or row['permission'].get('action') !=
+                    ('knowledge.index.build' if row['name']=='build_index' else 'knowledge.search')):
                 raise RuntimeErrorCode('TOOL_CONFIGURATION_INVALID')
         elif row.get('transport')=='mcp-http':
             if not isinstance(row.get('url'),str):raise RuntimeErrorCode('TOOL_ENDPOINT_INVALID')

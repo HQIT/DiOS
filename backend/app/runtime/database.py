@@ -212,6 +212,7 @@ class Database:
         from .object_lifetime_schema import migrate as migrate_object_lifetime
         from .object_collection_schema import migrate as migrate_object_collection
         from .knowledge_schema import migrate as migrate_knowledge
+        from app.services.knowledge_platform import metadata as index_metadata
         from .package_admission_schema import migrate as migrate_package_admission
         from .package_registry_schema import migrate as migrate_package_registry
         from .studio_release_schema import migrate as migrate_studio_release
@@ -259,6 +260,7 @@ class Database:
                 object_lifetime_changed = await migrate_object_lifetime(c)
                 object_collection_changed = await migrate_object_collection(c)
                 knowledge_changed = await migrate_knowledge(c)
+                await c.run_sync(index_metadata.create_all)
                 package_admission_changed = await migrate_package_admission(c)
                 package_registry_changed = await migrate_package_registry(c)
                 studio_release_changed = await migrate_studio_release(c)
@@ -301,6 +303,7 @@ class Database:
             await migrate_object_lifetime(c)
             await migrate_object_collection(c)
             await migrate_knowledge(c)
+            await c.run_sync(index_metadata.create_all)
             await migrate_package_admission(c)
             await migrate_package_registry(c)
             await migrate_studio_release(c)

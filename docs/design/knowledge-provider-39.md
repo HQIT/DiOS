@@ -47,7 +47,7 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 
 ## 手动索引任务与受限发布
 
-[知识索引契约 v1](../../contracts/runtime/knowledge-index-v1.json) 定义受管任务的消息与发布条件。当前已有受管提交和条件发布接口，默认部署仍使用文本直读。能力发现尚未声明持久索引，不能将来源绑定的 `applied` 或一次成功的全文查询显示为索引已发布。
+[知识索引契约 v1](../../contracts/runtime/knowledge-index-v1.json) 定义受管任务的消息与发布条件。当前已有受管提交和条件发布接口，默认部署仍使用文本直读。默认配置未声明持久索引，不能将来源绑定的 `applied` 或一次成功的全文查询显示为索引已发布。
 
 ### 运行时与 SDK
 
@@ -64,7 +64,21 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 
 提交事务内 reserve 固定当前票据和预期代次。受管执行配置通过权限 knowledge.index.build 发起构建，参数仅包含 target。构建成功且产生可信验证证据后，由受信服务端适配器在当前 Attempt 和租约仍有效时调用 publish_verified。发布对同一资源另查 knowledge.index.publish 权限，沿用现有委托与策略校验。head、verification 和 activate 必须复用传入事务，切换指针和记录 knowledge.index.published 同时提交。远端候选须预先准备好，事务内只切换本地指针。发布后按操作查询回执。
 
-当前范围包含服务端契约、Run 状态映射与内部发布入口。持久索引 Provider、候选生成、验证实现及其完成回调待选型。未启用该扩展时，现有查询不会生成索引任务。验证和发布阶段仅在具备对应事实时展示，当前无中间百分比。
+### 单节点可选持久索引
+
+安装 [knowledge-platform](https://github.com/HQIT/knowledge-platform) 的 `hqit-knowledge-platform` 0.1.1 wheel，执行已有 Runtime 数据库迁移，在同一节点为 API 和 Worker 配置相同的私有读写目录、执行配置和 Provider。
+
+| 环境变量 | 取值 |
+| --- | --- |
+| `DIOS_RUNTIME_KNOWLEDGE_PROVIDER` | `knowledge-platform-v1` |
+| `DIOS_RUNTIME_KNOWLEDGE_INDEX_DIR` | 预先创建的专用目录，包含原文快照和派生索引，按执行域隔离 |
+| `DIOS_RUNTIME_KNOWLEDGE_INDEX_PROFILE` | 已登记、支持动态输入的 E2AG 执行配置 ID |
+
+管理员将有权读取的固定对象版本登记为唯一有效来源。受管执行配置在工具目录登记 `knowledge-local` 工具。建索引任务调用 `build_index`，参数仅含本次任务的 `target`，要求 `knowledge.index.build`。候选试读成功后，Worker 复核独立的 `knowledge.index.publish` 权限、票据和对象版本，在同一事务中激活代次并写回执。候选和原文归知识中台，票据、验证证据和发布回执归 DiOS。
+
+员工的 `search_scoped` 要求 `knowledge.search`。按 [INDEXED_SCHEMA](../../backend/app/services/knowledge_tool.py) 指定 `read_mode=indexed`，每个来源包含 `source_id`、`source_revision`、`object_ref`、`generation_id`。范围限 1–8 份，`source_limit` 等于来源数，每份最多 20 条。交付前逐份检查授权和有效代次。该配置仅提供受管检索。工具授权配置及拒绝发布用例见[集成测试](../../backend/tests/test_runtime_platform_index.py)。
+
+未启用该扩展时，现有查询不会生成索引任务。验证和发布阶段仅在具备对应事实时展示，当前无中间百分比。
 
 ### 谁可以发起和发布
 
@@ -185,7 +199,7 @@ Provider 必须区分 `accepted`、`applied`、`failed`。只有对应索引完�
 | `object-read-through-v1` | 获准文本逐条字面匹配 | 请求内缓冲 |
 | `sqlite-fts5-v1` | 获准文本的 SQLite FTS5 trigram 索引与 MATCH | 独立内存数据库，单次查询结束关闭 |
 
-FTS5 索引在对象授权和完整性校验之后建立，只包含当前主体可读内容。排序后沿用来源修订、到期时间和对象权限复核。它不共享检索结果缓存，也不保存跨查询文本副本；新查询重新取得当前来源与权限。因此，删除、替换和撤销无需等待旁路索引同步。该实现验证第二检索引擎的可替换性；持久索引、语义检索和更大规模数据仍按后续 Provider 与容量任务推进。
+FTS5 索引在对象授权和完整性校验之后建立，只包含当前主体可读内容。排序后沿用来源修订、到期时间和对象权限复核。它不共享检索结果缓存，也不保存跨查询文本副本；新查询重新取得当前来源与权限。因此，删除、替换和撤销无需等待旁路索引同步。该实现验证第二检索引擎的可替换性；持久索引由单节点可选 Provider 提供。
 
 [SQLite FTS5 trigram](https://sqlite.org/fts5.html#the_trigram_tokenizer)支持子串匹配，少于三个 Unicode 字符不能使用 MATCH 命中。本适配器对短词显式使用 SQLite `instr`，对其余词使用转义后的字面 MATCH；大小写统一 casefold，不把用户输入作为 FTS 查询语言执行。排序保持命中词数与来源 ID 的稳定顺序。
 

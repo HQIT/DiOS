@@ -24,6 +24,13 @@ INPUT_SCHEMA = _record(
         source_id=_id, source_revision=_positive,
         object_ref=_record(kind=dict(enum=['file', 'artifact']), id=_id, version=_positive))))
 _validator = Draft202012Validator(INPUT_SCHEMA)
+INDEXED_SCHEMA = _record(
+    query=INPUT_SCHEMA['properties']['query'], read_mode=dict(const='indexed'),
+    source_limit=dict(type='integer', minimum=1, maximum=8),
+    passages_per_source=INPUT_SCHEMA['properties']['passages_per_source'],
+    sources=dict(type='array', minItems=1, maxItems=8, uniqueItems=True, items=_record(
+        **INPUT_SCHEMA['properties']['sources']['items']['properties'], generation_id=_id)))
+_indexed = Draft202012Validator(INDEXED_SCHEMA)
 
 
 def passages(text, terms, limit):
@@ -92,15 +99,31 @@ async def _provider(gate, item, *, delivery=False):
 
 async def authorize_delivery(gate, item):
     provider = await _provider(gate, item, delivery=True)
-    await _source(provider, item['arguments']['sources'][0])
+    if item['permission']['action'] == 'knowledge.index.build':
+        await provider.publish(gate, item)
+    elif item['arguments']['read_mode'] == 'indexed':
+        for ref in item['arguments']['sources']:
+            await provider.pinned(ref)
+    else:
+        await _source(provider, item['arguments']['sources'][0])
 
 
 async def search_dispatched(gate, item):
     try:
         arguments = item['arguments']
-        if not _validator.is_valid(arguments):
+        provider = await _provider(gate, item)
+        if item['permission']['action'] == 'knowledge.index.build':
+            if not getattr(provider, 'index_backend', None):
+                raise RuntimeErrorCode('KNOWLEDGE_INDEX_UNAVAILABLE')
+            result = await provider.build(gate, item)
+        elif getattr(provider, 'indexed', None):
+            if not _indexed.is_valid(arguments) or arguments['source_limit'] != len(arguments['sources']):
+                raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
+            result = await provider.indexed(arguments, item['id'])
+        elif _validator.is_valid(arguments):
+            result = await _search(provider, arguments, item['id'])
+        else:
             raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
-        result = await _search(await _provider(gate, item), arguments, item['id'])
         await gate.recheck_dispatch(item)
         return {'content': [{'type': 'text', 'text': encoded(result).decode()}], 'isError': False}
     except RuntimeErrorCode as exc:
