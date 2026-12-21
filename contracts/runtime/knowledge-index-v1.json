@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HQIT/DiOS/contracts/runtime/knowledge-index-v1.json",
+  "title": "DiOS managed knowledge index operations v1",
+  "description": "Validate each message against its named definition. Only submit and cancel are caller inputs. Publish is internal to DiOS.",
+  "oneOf": [
+    {"$ref": "#/$defs/submit"}, {"$ref": "#/$defs/cancel"},
+    {"$ref": "#/$defs/status"}, {"$ref": "#/$defs/publish"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "\\S"},
+    "revision": {"type": "integer", "minimum": 1},
+    "time": {"type": "number", "minimum": 0, "description": "Unix seconds, server clock"},
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["source_id", "source_revision", "object_ref", "profile_ref"],
+      "properties": {
+        "source_id": {"$ref": "#/$defs/id"},
+        "source_revision": {"$ref": "#/$defs/revision"},
+        "object_ref": {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "id", "version"],
+          "properties": {
+            "kind": {"enum": ["file", "artifact"]},
+            "id": {"$ref": "#/$defs/id"},
+            "version": {"$ref": "#/$defs/revision"}
+          }
+        },
+        "profile_ref": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {"id": {"$ref": "#/$defs/id"}, "version": {"$ref": "#/$defs/id"}}
+        }
+      }
+    },
+    "submit": {
+      "type": "object", "additionalProperties": false,
+      "required": ["target", "idempotency_key"],
+      "properties": {
+        "target": {"$ref": "#/$defs/target"},
+        "idempotency_key": {"$ref": "#/$defs/id"}
+      }
+    },
+    "cancel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["operation_id", "expected_version"],
+      "properties": {
+        "operation_id": {"$ref": "#/$defs/id"},
+        "expected_version": {"$ref": "#/$defs/revision"}
+      }
+    },
+    "publish": {
+      "description": "Internal conditional promotion of a verified immutable generation. All references must be resolved and authorized server-side.",
+      "type": "object", "additionalProperties": false,
+      "required": ["operation_id", "expected_version", "attempt_id", "invocation_id", "generation_id", "expected_generation_id", "verification_ref"],
+      "properties": {
+        "operation_id": {"$ref": "#/$defs/id"},
+        "expected_version": {"$ref": "#/$defs/revision"},
+        "attempt_id": {"$ref": "#/$defs/id"},
+        "invocation_id": {"$ref": "#/$defs/id"},
+        "generation_id": {"$ref": "#/$defs/id"},
+        "expected_generation_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/id"}]},
+        "verification_ref": {"$ref": "#/$defs/id"}
+      }
+    },
+    "receipt": {
+      "type": "object", "additionalProperties": false,
+      "required": ["invocation_id", "generation_id", "verification_ref", "published_at"],
+      "properties": {
+        "invocation_id": {"$ref": "#/$defs/id"},
+        "generation_id": {"$ref": "#/$defs/id"},
+        "verification_ref": {"$ref": "#/$defs/id"},
+        "published_at": {"$ref": "#/$defs/time"}
+      }
+    },
+    "status": {
+      "type": "object", "additionalProperties": false,
+      "required": ["operation_id", "version", "target", "run_id", "state", "observed_at"],
+      "properties": {
+        "operation_id": {"$ref": "#/$defs/id"},
+        "version": {"$ref": "#/$defs/revision"},
+        "target": {"$ref": "#/$defs/target"},
+        "run_id": {"$ref": "#/$defs/id"},
+        "attempt_id": {"$ref": "#/$defs/id"},
+        "state": {"enum": ["queued", "awaiting_approval", "building", "verifying", "publishing", "cancel_requested", "result_unknown", "published", "failed", "cancelled"]},
+        "observed_at": {"$ref": "#/$defs/time"},
+        "receipt": {"$ref": "#/$defs/receipt"},
+        "failure": {
+          "type": "object", "additionalProperties": false,
+          "required": ["stage", "code"],
+          "properties": {
+            "stage": {"enum": ["dispatch", "approval", "build", "verify", "publish"]},
+            "code": {"$ref": "#/$defs/id"}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"state": {"enum": ["building", "verifying", "publishing", "published"]}}},
+         "then": {"required": ["attempt_id"]}},
+        {"if": {"properties": {"state": {"const": "published"}}},
+         "then": {"required": ["receipt"]}, "else": {"not": {"required": ["receipt"]}}},
+        {"if": {"properties": {"state": {"const": "failed"}}},
+         "then": {"required": ["failure"]}, "else": {"not": {"required": ["failure"]}}}
+      ]
+    }
+  }
+}
