@@ -80,6 +80,15 @@ class DockerRuntimeAdapter:
             state.get('Health', {}).get('Status', 'not_configured'),
             c.labels.get('dios.runtime.host', 'unknown'))
 
+    async def has_image(self, image: str) -> bool:
+        try:
+            await self._read(lambda: self.client.images.get(image))
+        except ImageNotFound:
+            return False
+        except docker.errors.DockerException as exc:
+            raise RuntimeErrorCode("RUNTIME_PROVIDER_UNAVAILABLE") from exc
+        return True
+
     async def start(self, handle, spec: LaunchSpec):
         spec.validate()
         if self._owner and (self._handle != handle or self._process):

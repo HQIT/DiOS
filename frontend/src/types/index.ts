@@ -23,6 +23,7 @@ export interface Agent {
   skills: string[];
   mcp_config_path: string;
   mcp_server_ids?: string[];
+  service_image?: string | null;
   workspace_path: string;
   capabilities?: Record<string, unknown>;
   env?: Record<string, string>;
