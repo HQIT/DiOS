@@ -6,6 +6,9 @@ from .knowledge_fts import SQLiteFtsKnowledgeProvider
 
 
 def knowledge_provider(console):
+    if settings.runtime_knowledge_provider == 'knowledge-platform-v1':
+        from .knowledge_platform import PlatformProvider
+        return PlatformProvider(console)
     implementations = {
         'object-read-through-v1': ObjectKnowledgeProvider,
         'sqlite-fts5-v1': SQLiteFtsKnowledgeProvider,

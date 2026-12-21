@@ -265,7 +265,7 @@ class WorkerToolChannel:
             row=await self.gate._row(c,self.binding[0],item['id'])
             if not row['request_key'].startswith('channel:'):raise RuntimeErrorCode('TOOL_BINDING_CHANGED')
             if row['tool_id'] not in self.policy['tools'].values():raise RuntimeErrorCode('TOOL_NOT_GRANTED')
-            if row['permission'].get('action')=='knowledge.search':
+            if row['permission'].get('action') in ('knowledge.search','knowledge.index.build'):
                 reg=next((r for r in self.registered.values() if r['id']==row['tool_id']),None)
                 if not reg or reg['digest']!=row['registration_digest']:raise RuntimeErrorCode('TOOL_REGISTRATION_CHANGED')
                 return reg['transport']
