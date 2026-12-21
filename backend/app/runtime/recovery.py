@@ -46,6 +46,7 @@ from .object_access_schema import metadata as object_access_metadata, CHECKSUM a
 from .object_lifetime_schema import metadata as object_lifetime_metadata, CHECKSUM as OBJECT_LIFETIME_CHECKSUM
 from .object_collection_schema import metadata as object_collection_metadata, CHECKSUM as OBJECT_COLLECTION_CHECKSUM
 from .knowledge_schema import metadata as knowledge_metadata, CHECKSUM as KNOWLEDGE_CHECKSUM
+from .knowledge_index_schema import metadata as index_metadata, CHECKSUM as INDEX_CHECKSUM
 from .package_registry_schema import metadata as package_registry_metadata, CHECKSUM as PACKAGE_REGISTRY_CHECKSUM, GUARDS as PACKAGE_REGISTRY_GUARDS
 from .package_admission_schema import metadata as package_admission_metadata, CHECKSUM as PACKAGE_ADMISSION_CHECKSUM, GUARDS as PACKAGE_ADMISSION_GUARDS
 from .studio_release_schema import metadata as studio_metadata, CHECKSUM as STUDIO_CHECKSUM, GUARDS as STUDIO_GUARDS
@@ -131,6 +132,7 @@ def _database_info(path):
             ('runtime_object_lifetime_schema',object_lifetime_metadata,OBJECT_LIFETIME_CHECKSUM),
             ('runtime_object_collection_schema',object_collection_metadata,OBJECT_COLLECTION_CHECKSUM),
             ('runtime_knowledge_schema',knowledge_metadata,KNOWLEDGE_CHECKSUM),
+            ('runtime_knowledge_index_schema',index_metadata,INDEX_CHECKSUM),
             ('runtime_package_admission_schema',package_admission_metadata,PACKAGE_ADMISSION_CHECKSUM),
             ('runtime_package_registry_schema',package_registry_metadata,PACKAGE_REGISTRY_CHECKSUM),
             ('runtime_outcome_schema',outcome_metadata,OUTCOME_CHECKSUM),

@@ -4,22 +4,14 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from sqlalchemy import Column, JSON, MetaData, String, Table, select
+from sqlalchemy import select
 
 from app.config import settings
 from app.runtime.database import RuntimeErrorCode
+from app.runtime.knowledge_index_schema import proofs, slots
 from app.runtime.store import digest
 from .knowledge import ObjectKnowledgeProvider
 from .knowledge_index import IndexJobs, binding, require
-
-metadata = MetaData()
-slots = Table('runtime_knowledge_index_slots', metadata,
-    Column('scope', String(160), primary_key=True), Column('target', String(64), primary_key=True),
-    Column('ticket', String(64)), Column('expected', String(64)), Column('active', String(64)))
-proofs = Table('runtime_knowledge_index_proofs', metadata,
-    Column('scope', String(160), primary_key=True), Column('invocation', String(160), primary_key=True),
-    Column('proof', JSON, nullable=False))
-
 
 class PlatformProvider(ObjectKnowledgeProvider):
     provider_id = 'knowledge-platform-v1'
