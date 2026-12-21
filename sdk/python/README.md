@@ -163,3 +163,5 @@ SDK 0.1.22 adds read-only `TaskClient.tools(run_id)` and `TaskClient.tool(run_id
 ## Principal lifecycle
 
 SDK 0.1.23 exposes `principal_policy(id)` and `set_principal_enabled(id, enabled, expected_revision=..., expected_scope=..., expected_issuer=..., idempotency_key=...)`. Use a dedicated management principal with explicit per-target grants. The server advertises `principal-lifecycle: 1.0`; keep the same request and key after an ambiguous transport failure. Enabling preserves existing permissions and does not revive revoked work. See [contract and deployment](../../docs/design/principal-lifecycle-api-33.md).
+
+SDK 0.1.24 adds [managed index operations](../../docs/design/knowledge-provider-39.md#运行时与-sdk). Check for `index.submit` in `knowledge_capabilities()['operations']` before calling `knowledge_index_target(ref)`. Pass its target to `submit_knowledge_index(target, idempotency_key=key)`. Reuse the same key on an ambiguous response. Read `knowledge_index_status(operation_id)` or request `cancel_knowledge_index(operation_id, expected_version=version)`. Publication is internal.

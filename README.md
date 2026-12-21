@@ -110,7 +110,7 @@ MCP、Skills、Plugins 和受控能力包集中管理；查看来源、版本、
 
 受管智能体可通过 [Worker 限定检索](docs/design/knowledge-provider-39.md#受管单来源检索) 查询指定版本的资料。结果保留原件摘要和每段原文位置，Worker 再次取回结果时复核运行授权与资料权限。
 
-当前检索直接读取原文。[手动索引任务与受限发布](docs/design/knowledge-provider-39.md#手动索引任务与受限发布) 已定义提交、取消、状态和内部发布消息，尚未开放索引构建。
+当前检索直接读取原文。[手动索引任务与受限发布](docs/design/knowledge-provider-39.md#手动索引任务与受限发布) 提供受管 Run 提交、状态、取消和内部条件发布接口。现有 Provider 未启用持久建库，选型待定。
 
 ![任务证据：执行、工具、成果与来源关联](docs/design/evidence/run-evidence-20261126.png)
 

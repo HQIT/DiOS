@@ -76,6 +76,20 @@ class TaskClient:
     def knowledge_capabilities(self):
         return self._request('/knowledge/capabilities')
 
+    def knowledge_index_target(self, object_ref):
+        return self._request('/knowledge/index-target', method='POST', body=object_ref)
+
+    def submit_knowledge_index(self, target, *, idempotency_key):
+        return self._request('/knowledge/index-jobs', method='POST',
+                             body=dict(target=target, idempotency_key=idempotency_key))
+
+    def knowledge_index_status(self, operation_id):
+        return self._request('/knowledge/index-jobs/'+quote(operation_id, safe=''))
+
+    def cancel_knowledge_index(self, operation_id, *, expected_version):
+        return self._request('/knowledge/index-jobs/'+quote(operation_id, safe='')+'/cancel', method='POST',
+                             body=dict(operation_id=operation_id, expected_version=expected_version))
+
     def knowledge_source(self, source_id):
         return self._request('/knowledge/sources/'+quote(source_id,safe=''))
 

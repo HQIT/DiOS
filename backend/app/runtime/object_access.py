@@ -5,6 +5,7 @@ An allow records a decision at that boundary, not a reservation of future bytes.
 """
 
 import math
+from contextlib import nullcontext
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -168,11 +169,11 @@ class ObjectPolicies:
             )
             return result
 
-    async def check(self, ref, principal, action, *, audit=True):
+    async def check(self, ref, principal, action, *, audit=True, connection=None):
         if action not in ACTIONS:
             raise RuntimeErrorCode("INVALID_OBJECT_ACTION")
         identity = subject(principal) if principal is not None else {"operator": True}
-        async with self.db.transaction(self.scope) as c:
+        async with (self.db.transaction(self.scope) if connection is None else nullcontext(connection)) as c:
             await require(c)
             row = await self.row(c, ref)
             now = await self.db.now(c)
