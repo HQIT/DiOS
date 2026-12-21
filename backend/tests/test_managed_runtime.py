@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, patch
 
 from app.config import settings
 from app.db.database import Base
-from app.models.tables import A2ATask, Agent, AgentRuntime
+from app.models.tables import A2ATask, Agent, AgentRuntime, LLMModel
 from app.runtime.adapter import LaunchSpec, LogSnapshot, Observation
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.docker_adapter import _native_call
@@ -62,6 +62,7 @@ class ManagedRuntimeTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         async with self.sessions() as db:
+            db.add(LLMModel(name="fixture", model="fixture", base_url="http://fixture"))
             db.add(
                 Agent(
                     id="agent",
@@ -207,6 +208,10 @@ class ManagedRuntimeTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_service_reuses_running_object_without_rewriting_workspace(self):
+        with patch("app.services.agent_runtime._health_check", return_value=True):
+            async with self.sessions() as db:
+                await agent_runtime.ensure_running("agent", db)
+        self.adapter.start.reset_mock()
         self.adapter.observe.return_value = observation()
         async with self.sessions() as db:
             with (
@@ -214,15 +219,13 @@ class ManagedRuntimeTests(unittest.IsolatedAsyncioTestCase):
                     "app.services.agent_runtime._health_check",
                     new=AsyncMock(return_value=True),
                 ),
-                patch(
-                    "app.services.agent_runtime._sync_agent_workspace", new=AsyncMock()
-                ) as sync,
+                patch("app.services.agent_runtime._sync_agent_workspace") as sync,
             ):
                 self.assertEqual(
                     "http://fixture:8000",
                     await agent_runtime.ensure_running("agent", db),
                 )
-                sync.assert_not_awaited()
+                sync.assert_not_called()
         self.adapter.start.assert_not_awaited()
         self.adapter.remove.assert_not_awaited()
 
@@ -238,7 +241,12 @@ class ManagedRuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 managed_runtime.handle("service", "agent"), runtime.container_id
             )
-        self.assertEqual("service", self.adapter.start.call_args.args[1].kind)
+        spec = self.adapter.start.call_args.args[1]
+        self.assertEqual("service", spec.kind)
+        self.assertEqual(
+            [(m.target, m.read_only) for m in spec.mounts[3:]],
+            [("/run/dios/models.yaml", True), ("/run/dios/mcp_servers.json", True)],
+        )
 
     async def test_legacy_record_is_not_implicitly_deleted_or_adopted(self):
         async with self.sessions() as db:

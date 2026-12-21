@@ -4,6 +4,7 @@ import hashlib
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from filelock import AsyncFileLock, FileLock, Timeout
 
@@ -12,6 +13,9 @@ from app.runtime.adapter import LaunchSpec, Mount
 from app.runtime.artifacts import LocalArtifacts
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.providers import managed_adapter
+
+if TYPE_CHECKING:
+    from app.models.tables import Agent
 
 
 def handle(kind: str, identity: str) -> str:
@@ -71,8 +75,19 @@ def host_workspace(path: Path) -> str:
     return str(path)
 
 
-def launch_spec(kind: str, workspace: Path, environment: dict[str, str]) -> LaunchSpec:
+def launch_spec(
+    kind: str, workspace: Path, environment: dict[str, str], *, agent: "Agent | None" = None
+) -> LaunchSpec:
     cli = settings.host_shared_cli_root or str(settings.shared_cli_root.resolve())
+    config_mounts = ()
+    if kind == "service" and agent is not None:
+        from app.services.service_runtime_config import config_dir
+
+        directory = config_dir(handle("service", agent.id), workspace)
+        config_mounts = tuple(
+            Mount(host_workspace(directory / name), f"/run/dios/{name}")
+            for name in ("models.yaml", "mcp_servers.json")
+        )
     return LaunchSpec(
         image=settings.diagent_image
         if kind == "task"
@@ -86,6 +101,7 @@ def launch_spec(kind: str, workspace: Path, environment: dict[str, str]) -> Laun
                 host_workspace(settings.workspace_root / "skills"), "/workspace/skills"
             ),
             Mount(cli, "/workspace/cli"),
+            *config_mounts,
         ),
         working_dir="/app",
         user=settings.managed_runtime_user,
