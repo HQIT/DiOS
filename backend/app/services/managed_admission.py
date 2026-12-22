@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.models.tables import (
     A2ATask,
+    Agent,
     ManagedRuntimeControl,
     ManagedServiceCall,
     ManagedServiceOwner,
@@ -103,6 +104,18 @@ async def validate_call(db, call_id, agent_id):
     ):
         raise RuntimeErrorCode("SERVICE_CALL_NOT_ACTIVE")
     return call
+
+
+async def validate_owned_call(db, call_id, agent_id):
+    call = await validate_call(db, call_id, agent_id)
+    agent = await db.get(Agent, agent_id)
+    if not agent or agent.mode != "service" or not agent.workspace_path:
+        raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
+    owner = await db.get(ManagedServiceOwner, call_id)
+    if not owner or owner.scope != call.scope:
+        raise RuntimeErrorCode("SERVICE_CALL_OWNERSHIP_UNVERIFIED")
+    if call.dispatched:
+        raise RuntimeErrorCode("SERVICE_CALL_ALREADY_DISPATCHED")
 
 
 async def dispatch(call_id):

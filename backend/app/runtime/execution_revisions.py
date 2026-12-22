@@ -8,10 +8,11 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from .adapter import LaunchSpec
 from .database import RuntimeErrorCode
 from .revision_schema import require, revisions
 from .revisions import DEPENDENCY_KINDS, Revisions, representation
-from .store import digest
+from .store import digest, identifier
 
 FORMAT = "dios-execution-profile-v1"
 
@@ -19,6 +20,9 @@ FORMAT = "dios-execution-profile-v1"
 def adapter_descriptor(raw):
     bridge = raw["bridge"]
     names = {
+        "service-http-v1": (
+            "service-http-v1", ("adapter.py", "docker_adapter.py"),
+        ),
         "jsonl-v1": (
             "local-docker-v1",
             ("adapter.py", "docker_adapter.py", "bridge.py", "execution_isolation.py"),
@@ -47,9 +51,32 @@ def adapter_descriptor(raw):
     }
 
 
+def _profile(raw):
+    from .worker import read_profile
+
+    if raw.get("bridge") != "service-http-v1":
+        return read_profile("immutable-profile", value=raw, package_revision=True)
+    identifier(raw["id"])
+    launch = raw.get("launch", {})
+    command = launch.get("command") if isinstance(launch, dict) else None
+    if (not isinstance(launch, dict) or not isinstance(launch.get("image"), str)
+            or not isinstance(launch.get("network"), str)
+            or (command is not None and (not isinstance(command, list) or not command))
+            or not raw.get("package_lock") or not raw.get("agent_adapter")
+            or launch.get("kind") != "service" or not launch.get("network")
+            or launch["network"] in {"none", "host"} or raw.get("secrets")
+            or set(launch) - {"kind", "image", "command", "network"}
+            or set(raw) - {"id", "bridge", "launch", "package_lock", "packaged_mounts",
+                           "agent_adapter", "governance", "secrets"}):
+        raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
+    spec = LaunchSpec(launch["image"], tuple(command) if command else None,
+                      kind="service", network=launch["network"])
+    spec.validate()
+    return raw["id"], spec
+
+
 def compile_profile(raw):
     from .work_policy import security_profile
-    from .worker import read_profile
 
     # Copy before stripping Secret descriptors from the public configuration.
     raw = json.loads(json.dumps(raw, allow_nan=False))
@@ -61,7 +88,7 @@ def compile_profile(raw):
     from .application_contracts import require as require_application
 
     require_application(raw)
-    profile_id, spec = read_profile("immutable-profile", value=raw, package_revision=True)
+    profile_id, spec = _profile(raw)
     mode, refs = security_profile("immutable-profile", raw=raw)
     dependencies = {kind: [] for kind in sorted(DEPENDENCY_KINDS)}
     if package_lock:
@@ -77,7 +104,7 @@ def compile_profile(raw):
                 }
             )
     dependencies["adapter"] = [adapter_descriptor(raw)]
-    if raw["bridge"] == "jsonl-v1":
+    if raw["bridge"] in {"jsonl-v1", "service-http-v1"}:
         inputs = raw.get("input_mount_targets", [])
         if (
             not isinstance(inputs, list)
@@ -148,7 +175,6 @@ def compile_profile(raw):
 
 def decode(record):
     from .work_policy import security_profile
-    from .worker import read_profile
 
     value = record["manifest"]
     config = value["configuration"]
@@ -165,7 +191,7 @@ def decode(record):
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_PROFILE_REQUIRED")
     raw = dict(config["execution_profile"], secrets=config["secret_bindings"])
-    profile_id, spec = read_profile("immutable-profile", value=raw, package_revision=True)
+    profile_id, spec = _profile(raw)
     mode, refs = security_profile("immutable-profile", raw=raw)
     if (
         profile_id != value["definition_id"]
@@ -210,6 +236,17 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
         or value.get("secret_refs", []) != refs
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_BINDING_INVALID")
+    binding = value.get("transport_binding", {})
+    if raw["bridge"] == "service-http-v1":
+        if (not isinstance(binding, dict) or binding.get("protocol") != raw["bridge"]
+                or set(binding) != {"protocol", "call_id", "request_digest"} or "payload" in value
+                or not isinstance(binding.get("call_id"), str) or not binding["call_id"]
+                or not isinstance(binding.get("request_digest"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", binding["request_digest"])
+                or not value.get("work_scope_digest")):
+            raise RuntimeErrorCode("SERVICE_CALL_BINDING_REQUIRED")
+    elif isinstance(binding, dict) and binding.get("protocol") == "service-http-v1":
+        raise RuntimeErrorCode("ADAPTER_TRANSPORT_UNSUPPORTED")
     if mode == "e2ag" and not authorized:
         raise RuntimeErrorCode("WORK_AUTHORIZATION_REQUIRED")
     if "package_lock" in raw:
