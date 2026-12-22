@@ -33,7 +33,7 @@ flowchart LR
 
 ## 引用保护与上传登记边界
 
-显式删除只受两项约束：保留期未结束返回 `OBJECT_RETENTION_ACTIVE`，产物或会话所属 Run 未终结返回 `OBJECT_RUN_ACTIVE`。已发布文件没有 Run 绑定，`derived_from`、`part_of`、`associated_with` 关系均不阻止删除目标版本；删除被 `derived_from` 引用的来源会使派生版本变为 `source_unavailable`。需要阻止删除时，由管理者设置 `retain_until`。
+显式删除必须通过操作授权、版本和可用状态校验。保留期未结束返回 `OBJECT_RETENTION_ACTIVE`，产物或会话所属 Run 未终结返回 `OBJECT_RUN_ACTIVE`。已发布文件没有 Run 绑定，`derived_from`、`part_of`、`associated_with` 关系均不阻止删除目标版本。删除被 `derived_from` 引用的来源会使派生版本变为 `source_unavailable`。需要阻止删除时，由管理者设置 `retain_until`。
 
 文件发布先写入内容，再在事务中登记版本与幂等回执。登记未提交时，内容成为未登记文件，离线回收予以保留；使用相同幂等键和相同内容重试可完成登记。远程上传账本及分块引用的内容（含未完成上传）同样不被物理回收，但不阻止对象版本的删除标记。当前没有未登记内容的盘点、认领或到期清理接口。
 
