@@ -143,6 +143,8 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(denied['state'], 'failed')
 
     async def test_implicit_run_scope(self):
+        # The model gateway requires explicit types even for fixed values.
+        self.assertTrue(all('type' in field for field in RUN_SCOPE_SCHEMA['properties'].values()))
         response = await self.build(schema=RUN_SCOPE_SCHEMA)
         target = dict(source_id='source', source_revision=1, object_ref=self.ref, **response)
         response = await self.client.post('/api/os/runtime/runs', headers=self.auth, json=dict(

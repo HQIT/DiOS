@@ -35,7 +35,9 @@ INDEXED_SCHEMA = dict(_record(
     required=['query', 'read_mode', 'passages_per_source'],
     dependentRequired=dict(sources=['source_limit'], source_limit=['sources']))
 # Register only these fields for agents that search the whole authorized Run.
-RUN_SCOPE_SCHEMA = _record(**{k: INDEXED_SCHEMA['properties'][k] for k in INDEXED_SCHEMA['required']})
+RUN_SCOPE_SCHEMA = _record(
+    query=INDEXED_SCHEMA['properties']['query'], read_mode=dict(type='string', enum=['indexed']),
+    passages_per_source=INDEXED_SCHEMA['properties']['passages_per_source'])
 _indexed = Draft202012Validator(INDEXED_SCHEMA)
 _scope = Draft202012Validator({key: value for key, value in INDEXED_SCHEMA['properties']['sources'].items()
                                if key != 'maxItems'})
