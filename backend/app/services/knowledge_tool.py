@@ -6,6 +6,7 @@ from jsonschema import Draft202012Validator
 from app.config import settings
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.store import encoded
+from app.runtime.tool_receipts import MAX_OUTPUT
 from .knowledge_providers import knowledge_provider
 from .task_console import TaskConsole
 
@@ -24,14 +25,18 @@ INPUT_SCHEMA = _record(
         source_id=_id, source_revision=_positive,
         object_ref=_record(kind=dict(enum=['file', 'artifact']), id=_id, version=_positive))))
 _validator = Draft202012Validator(INPUT_SCHEMA)
-INDEXED_SCHEMA = _record(
+# Without sources, the immutable input of the current Run is the whole scope.
+INDEXED_SCHEMA = dict(_record(
     query=INPUT_SCHEMA['properties']['query'], read_mode=dict(const='indexed'),
     source_limit=dict(type='integer', minimum=1, maximum=8),
     passages_per_source=INPUT_SCHEMA['properties']['passages_per_source'],
     sources=dict(type='array', minItems=1, maxItems=8, uniqueItems=True, items=_record(
-        **INPUT_SCHEMA['properties']['sources']['items']['properties'], generation_id=_id)))
+        **INPUT_SCHEMA['properties']['sources']['items']['properties'], generation_id=_id))),
+    required=['query', 'read_mode', 'passages_per_source'],
+    dependentRequired=dict(sources=['source_limit'], source_limit=['sources']))
 _indexed = Draft202012Validator(INDEXED_SCHEMA)
-_scope = Draft202012Validator(INDEXED_SCHEMA['properties']['sources'])
+_scope = Draft202012Validator({key: value for key, value in INDEXED_SCHEMA['properties']['sources'].items()
+                               if key != 'maxItems'})
 
 
 def passages(text, terms, limit):
@@ -96,26 +101,28 @@ async def _provider(gate, item, *, delivery=False):
     console = TaskConsole(gate.store.db, gate.store.scope, settings.runtime_profiles_dir,
                           gate.provider.root, policy=gate.policy).for_principal(principal)
     provider = knowledge_provider(console)
+    refs = None
     if getattr(provider, 'indexed', None) and item['permission']['action'] != 'knowledge.index.build':
         args = item['arguments']
-        if not _indexed.is_valid(args) or args['source_limit'] != len(args['sources']):
+        if not _indexed.is_valid(args) or 'sources' in args and args['source_limit'] != len(args['sources']):
             raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
         # A tool can narrow the immutable task input, never expand it with model-supplied IDs.
         run = await console.authorize(item['run_id'], 'run.read')
         payload = run['input'].get('payload')
         sample = payload.get('sample') if isinstance(payload, dict) else None
         allowed = sample.get('knowledge_sources') if isinstance(sample, dict) else None
-        if item['permission']['action'] != 'knowledge.search' or not _scope.is_valid(allowed) or any(ref not in allowed for ref in args['sources']):
+        if item['permission']['action'] != 'knowledge.search' or not _scope.is_valid(allowed) or any(ref not in allowed for ref in args.get('sources', ())):
             raise RuntimeErrorCode('KNOWLEDGE_SCOPE_DENIED')
-    return provider
+        refs = args.get('sources', allowed)
+    return provider, refs
 
 
 async def authorize_delivery(gate, item):
-    provider = await _provider(gate, item, delivery=True)
+    provider, refs = await _provider(gate, item, delivery=True)
     if item['permission']['action'] == 'knowledge.index.build':
         await provider.publish(gate, item)
-    elif item['arguments']['read_mode'] == 'indexed':
-        for ref in item['arguments']['sources']:
+    elif refs is not None:
+        for ref in refs:
             await provider.pinned(ref)
     else:
         await _source(provider, item['arguments']['sources'][0])
@@ -124,18 +131,21 @@ async def authorize_delivery(gate, item):
 async def search_dispatched(gate, item):
     try:
         arguments = item['arguments']
-        provider = await _provider(gate, item)
+        provider, refs = await _provider(gate, item)
         if item['permission']['action'] == 'knowledge.index.build':
             if not getattr(provider, 'index_backend', None):
                 raise RuntimeErrorCode('KNOWLEDGE_INDEX_UNAVAILABLE')
             result = await provider.build(gate, item)
-        elif getattr(provider, 'indexed', None):
-            result = await provider.indexed(arguments, item['id'])
+        elif refs is not None:
+            result = await provider.indexed(dict(arguments, sources=refs), item['id'])
         elif _validator.is_valid(arguments):
             result = await _search(provider, arguments, item['id'])
         else:
             raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
+        response = {'content': [{'type': 'text', 'text': encoded(result).decode()}], 'isError': False}
+        if len(encoded(response)) > MAX_OUTPUT:
+            raise RuntimeErrorCode('TOOL_RESULT_TOO_LARGE')
         await gate.recheck_dispatch(item)
-        return {'content': [{'type': 'text', 'text': encoded(result).decode()}], 'isError': False}
+        return response
     except RuntimeErrorCode as exc:
         return {'content': [{'type': 'text', 'text': exc.code}], 'isError': True}

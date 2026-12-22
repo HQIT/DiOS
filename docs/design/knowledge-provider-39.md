@@ -76,9 +76,19 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 
 管理员将有权读取的固定对象版本登记为唯一有效来源。受管执行配置在工具目录登记 `knowledge-local` 工具。建索引任务调用 `build_index`，参数仅含本次任务的 `target`，要求 `knowledge.index.build`。候选试读成功后，Worker 复核独立的 `knowledge.index.publish` 权限、票据和对象版本，在同一事务中激活代次并写回执。候选和原文归知识中台，票据、验证证据和发布回执归 DiOS。
 
-受管索引检索的范围由调用方在提交 Run 时通过 `input_payload.knowledge_sources` 固定，结构与下述 `sources` 一致。已有调用方须将范围放入结构化任务输入，仅在提示词中提供标识会被拒绝。Worker 在检索前和结果交付前校验每个请求项完整匹配该范围内的一项。范围缺失、为空、格式错误或请求越界均拒绝。任务范围只能收窄已有权限，E2AG 授权、对象访问权和代次校验仍独立生效。工作空间及员工归属由上层应用管理。
+受管索引检索的范围由调用方在提交 Run 时通过 `input_payload.knowledge_sources` 固定，每项包含 `source_id`、`source_revision`、`object_ref`、`generation_id`，条目不得重复，不设 8 份上限。范围随任务输入受 12288 字节限额约束，来源登记仍以每个执行域 100 份为限。已有调用方须将范围放入结构化任务输入，仅在提示词中提供标识会被拒绝。Worker 在检索前和结果交付前校验每个请求项完整匹配该范围内的一项。范围缺失、为空、格式错误或请求越界均拒绝。任务范围只能收窄已有权限，E2AG 授权、对象访问权和代次校验仍独立生效。工作空间及员工归属由上层应用管理。
 
-员工的 `search_scoped` 要求 `knowledge.search`。按 [INDEXED_SCHEMA](../../backend/app/services/knowledge_tool.py) 指定 `read_mode=indexed`，每个来源包含 `source_id`、`source_revision`、`object_ref`、`generation_id`。范围限 1–8 份，`source_limit` 等于来源数，每份最多 20 条。交付前逐份检查授权和有效代次。该配置仅提供受管检索。工具授权配置及拒绝发布用例见[集成测试](../../backend/tests/test_runtime_platform_index.py)。
+员工的 `search_scoped` 要求 `knowledge.search`。按 [INDEXED_SCHEMA](../../backend/app/services/knowledge_tool.py) 发送以下三个字段，即检索当前已认证 Run 的完整固定范围：
+
+```json
+{"query": "额定电压", "read_mode": "indexed", "passages_per_source": 2}
+```
+
+需要收窄范围时，可同时附加 `sources` 和 `source_limit`：`sources` 为固定范围内的 1–8 份，`source_limit` 等于来源数。两者只出现一个、数量不符或来源越界均拒绝。
+
+检索前后和交付前逐份检查授权和有效代次，任一来源失效则整次失败，不跳过来源，也不改为直读。每份最多 20 条，单次合计最多 160 条，完整响应最多 1 MiB。超出合计限额返回 `TOOL_RESULT_TOO_LARGE`，不截断结果，可减小 `passages_per_source` 或收窄范围后重试。结果按固定范围内的来源顺序返回，`rank` 仅在单个来源内有效。
+
+工具目录固定了参数模式摘要。沿用旧模式的登记可继续使用显式来源形式，启用三字段形式须按新的 `INDEXED_SCHEMA` 重新登记并更新授权中的 `resource_version`。该配置仅提供受管检索。工具授权配置及拒绝发布用例见[集成测试](../../backend/tests/test_runtime_platform_index.py)。
 
 未启用该扩展时，现有查询不会生成索引任务。验证和发布阶段仅在具备对应事实时展示，当前无中间百分比。
 

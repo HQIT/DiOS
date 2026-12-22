@@ -13,6 +13,9 @@ from app.runtime.store import digest
 from .knowledge import ObjectKnowledgeProvider
 from .knowledge_index import IndexJobs, binding, require
 
+MAX_PASSAGES = 160  # Existing per-call ceiling: 8 explicit sources x 20 passages.
+
+
 class PlatformProvider(ObjectKnowledgeProvider):
     provider_id = 'knowledge-platform-v1'
     ranking = 'fts5-trigram-literal-terms-v1'
@@ -143,13 +146,15 @@ class PlatformProvider(ObjectKnowledgeProvider):
 
     async def indexed(self, args, receipt):
         targets = [await self.pinned(ref) for ref in args['sources']]
-        items = []
+        items, total = [], 0
         for target, ref in zip(targets, args['sources']):
             source = await self.source(ref['source_id'])
             value = await self.reader.get(ref['object_ref'])
             checksum = value['descriptor']['digest']
             result = await self.candidate(target, checksum.removeprefix('sha256:'),
                 query=args['query'], limit=args['passages_per_source'], generation=ref['generation_id'])
+            total += len(result['passages'])
+            require(total <= MAX_PASSAGES, 'TOOL_RESULT_TOO_LARGE')
             if result['passages']:
                 items.append(dict(**ref, descriptor=value['descriptor'], provenance=source['provenance'],
                                   snapshot_id=checksum, passages=result['passages']))
