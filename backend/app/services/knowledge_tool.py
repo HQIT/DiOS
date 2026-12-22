@@ -31,6 +31,7 @@ INDEXED_SCHEMA = _record(
     sources=dict(type='array', minItems=1, maxItems=8, uniqueItems=True, items=_record(
         **INPUT_SCHEMA['properties']['sources']['items']['properties'], generation_id=_id)))
 _indexed = Draft202012Validator(INDEXED_SCHEMA)
+_scope = Draft202012Validator(INDEXED_SCHEMA['properties']['sources'])
 
 
 def passages(text, terms, limit):
@@ -94,7 +95,19 @@ async def _provider(gate, item, *, delivery=False):
     principal = await gate.recheck_dispatch(item, delivery=delivery)
     console = TaskConsole(gate.store.db, gate.store.scope, settings.runtime_profiles_dir,
                           gate.provider.root, policy=gate.policy).for_principal(principal)
-    return knowledge_provider(console)
+    provider = knowledge_provider(console)
+    if getattr(provider, 'indexed', None) and item['permission']['action'] != 'knowledge.index.build':
+        args = item['arguments']
+        if not _indexed.is_valid(args) or args['source_limit'] != len(args['sources']):
+            raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
+        # A tool can narrow the immutable task input, never expand it with model-supplied IDs.
+        run = await console.authorize(item['run_id'], 'run.read')
+        payload = run['input'].get('payload')
+        sample = payload.get('sample') if isinstance(payload, dict) else None
+        allowed = sample.get('knowledge_sources') if isinstance(sample, dict) else None
+        if item['permission']['action'] != 'knowledge.search' or not _scope.is_valid(allowed) or any(ref not in allowed for ref in args['sources']):
+            raise RuntimeErrorCode('KNOWLEDGE_SCOPE_DENIED')
+    return provider
 
 
 async def authorize_delivery(gate, item):
@@ -117,8 +130,6 @@ async def search_dispatched(gate, item):
                 raise RuntimeErrorCode('KNOWLEDGE_INDEX_UNAVAILABLE')
             result = await provider.build(gate, item)
         elif getattr(provider, 'indexed', None):
-            if not _indexed.is_valid(arguments) or arguments['source_limit'] != len(arguments['sources']):
-                raise RuntimeErrorCode('INVALID_KNOWLEDGE_QUERY')
             result = await provider.indexed(arguments, item['id'])
         elif _validator.is_valid(arguments):
             result = await _search(provider, arguments, item['id'])
