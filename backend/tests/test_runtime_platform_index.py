@@ -2,7 +2,8 @@
 from dataclasses import replace
 import json
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 from importlib.util import find_spec
 
 import test_runtime_knowledge as fixtures
@@ -11,7 +12,9 @@ from app.runtime.authorization import WorkAuthorizationContext
 from app.runtime.store import digest
 from app.runtime.tool_catalog import FileToolCatalog
 from app.runtime.tool_invocations import ToolInvocations
-from app.services.knowledge_tool import INDEXED_SCHEMA
+from app.services import knowledge_tool
+from app.services.knowledge_platform import PlatformProvider
+from app.services.knowledge_tool import INDEXED_SCHEMA, RUN_SCOPE_SCHEMA
 from app.runtime.worker_tool_channel import WorkerToolChannel
 from app.runtime.database import RuntimeErrorCode
 
@@ -28,7 +31,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
     change = fixtures.KnowledgeTests.change
     url = '/api/os/runtime/knowledge/'
 
-    async def configure(self, publish=True):
+    async def configure(self, publish=True, schema=INDEXED_SCHEMA):
         self.enterContext(patch.multiple(settings, runtime_profiles_dir=str(self.profiles),
             runtime_knowledge_index_profile='review', runtime_knowledge_index_dir=str(self.root),
             runtime_knowledge_provider='knowledge-platform-v1'))
@@ -36,7 +39,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
                                                       schema={'type':'object'}, requires_e2ag=True)))
         tools, grants = {}, []
         for name, action, schema in [('build_index','knowledge.index.build',{'type':'object'}),
-                                     ('search_scoped','knowledge.search',INDEXED_SCHEMA)]:
+                                     ('search_scoped','knowledge.search',schema)]:
             spec = dict(transport='knowledge-local', name=name, input_schema=schema,
                         approval_required=False, result_schema={'type':'object','required':['content']})
             grant = dict(action=action, resource_kind='mcp_tool', resource_id=name,
@@ -89,8 +92,8 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         status = await self.client.get(self.url+'index-jobs/'+self.args[0], headers=self.auth)
         self.assertNotIn('receipt', status.json())
 
-    async def build(self, publish=True):
-        await self.configure(publish)
+    async def build(self, publish=True, schema=INDEXED_SCHEMA):
+        await self.configure(publish, schema)
         self.ref = await fixtures.KnowledgeTests.seeded(self)
         self.auth = self.headers_for('a')
         r = await self.client.post(self.url+'index-target', headers=self.auth, json=self.ref)
@@ -129,7 +132,120 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         rejected = await self.gate.request(*self.call_args, 'search_scoped', mixed, 'mixed')
         result = await self.gate.dispatch(self.args[0], rejected['id'], rejected['version'])
         self.assertEqual(result['state'], 'failed')
+        # The implicit scope includes the stale generation: fail, never skip it.
+        implicit = dict(query='共同', read_mode='indexed', passages_per_source=2)
+        rejected = await self.gate.request(*self.call_args, 'search_scoped', implicit, 'implicit')
+        result = await self.gate.dispatch(self.args[0], rejected['id'], rejected['version'])
+        self.assertEqual(result['state'], 'failed')
         await self.set_policy(self.ref, [], 1, 'revoke')
         call = await self.gate.request(*self.call_args, 'search_scoped', args, 'again')
         denied = await self.gate.dispatch(self.args[0], call['id'], call['version'])
         self.assertEqual(denied['state'], 'failed')
+
+    async def test_implicit_run_scope(self):
+        # The model gateway requires explicit types even for fixed values.
+        self.assertTrue(all('type' in field for field in RUN_SCOPE_SCHEMA['properties'].values()))
+        response = await self.build(schema=RUN_SCOPE_SCHEMA)
+        target = dict(source_id='source', source_revision=1, object_ref=self.ref, **response)
+        response = await self.client.post('/api/os/runtime/runs', headers=self.auth, json=dict(
+            profile_id='review', goal='search', idempotency_key='lookup',
+            input_payload=dict(id='lookup', name='lookup', knowledge_sources=[target])))
+        self.assertEqual(response.status_code, 202, response.text)
+        await self.claim(response.json()['id'])
+        args = dict(query='共同', read_mode='indexed', passages_per_source=2)
+        result = await self.invoke('search_scoped', args, 'query')
+        self.assertEqual(result['items'][0]['generation_id'], target['generation_id'])
+        self.assertEqual(result['items'][0]['passages'][0]['text'], '共同 中文🙂来源')
+        await self.set_policy(self.ref, [], 1, 'revoke')
+        call = await self.gate.request(*self.call_args, 'search_scoped', args, 'again')
+        denied = await self.gate.dispatch(self.args[0], call['id'], call['version'])
+        self.assertEqual(denied['state'], 'failed')
+
+
+class IndexedScopeTests(unittest.IsolatedAsyncioTestCase):
+    """Scope and budget rules with a stubbed index; no SDK required."""
+    def setUp(self):
+        self.scope = [dict(source_id=f's{n}', source_revision=1, generation_id='g',
+                           object_ref=dict(kind='file', id=f'f{n}', version=1)) for n in range(9)]
+        self.args = dict(query='共同', read_mode='indexed', passages_per_source=2)
+        self.pins, self.fail_at, self.hits, self.text = [], None, 1, '共同'
+
+        async def pinned(ref):
+            self.pins.append(ref)
+            if len(self.pins) == self.fail_at:
+                raise RuntimeErrorCode('KNOWLEDGE_VIEW_CHANGED')
+            return ref
+
+        async def candidate(target, sha, **kwargs):
+            return dict(passages=[dict(rank=n + 1, text=self.text) for n in range(self.hits)])
+
+        async def authorize(run_id, action):
+            self.assertEqual((run_id, action), ('run', 'run.read'))
+            return dict(input=dict(payload=dict(sample=dict(knowledge_sources=self.scope))))
+
+        provider = object.__new__(PlatformProvider)
+        provider.pinned, provider.candidate = pinned, candidate
+        provider.source = AsyncMock(return_value=dict(provenance={}))
+        provider.reader = SimpleNamespace(get=AsyncMock(return_value=dict(descriptor=dict(digest='sha256:x'))))
+        console = Mock()
+        console.return_value.for_principal.return_value = SimpleNamespace(authorize=authorize)
+        self.enterContext(patch.multiple(knowledge_tool, TaskConsole=console,
+                                         knowledge_provider=Mock(return_value=provider)))
+        self.gate = Mock(recheck_dispatch=AsyncMock(return_value={}))
+
+    def item(self):
+        return dict(id='call', run_id='run', arguments=self.args, permission=dict(action='knowledge.search'))
+
+    async def search(self):
+        response = await knowledge_tool.search_dispatched(self.gate, self.item())
+        text = response['content'][0]['text']
+        return text if response['isError'] else json.loads(text)
+
+    async def test_full_scope_beyond_eight_is_pinned_before_after_and_on_delivery(self):
+        result = await self.search()
+        self.assertEqual([x['source_id'] for x in result['items']], [x['source_id'] for x in self.scope])
+        self.assertEqual(self.pins, self.scope * 2)
+        self.assertNotIn('sources', self.args)
+        await knowledge_tool.authorize_delivery(self.gate, self.item())
+        self.assertEqual(self.pins, self.scope * 3)
+
+    async def test_last_source_change_rejects_whole_result(self):
+        for self.fail_at in (9, 18):
+            self.pins.clear()
+            self.assertEqual(await self.search(), 'KNOWLEDGE_VIEW_CHANGED')
+        self.pins.clear()
+        self.fail_at = 9
+        with self.assertRaisesRegex(RuntimeErrorCode, 'KNOWLEDGE_VIEW_CHANGED'):
+            await knowledge_tool.authorize_delivery(self.gate, self.item())
+
+    async def test_explicit_subset(self):
+        self.args.update(sources=self.scope[-1:], source_limit=1)
+        self.assertEqual([x['source_id'] for x in (await self.search())['items']], ['s8'])
+        self.assertEqual(self.pins, self.scope[-1:] * 2)
+        self.args['sources'] = [dict(self.scope[0], generation_id='other')]
+        self.assertEqual(await self.search(), 'KNOWLEDGE_SCOPE_DENIED')
+
+    async def test_invalid_arguments(self):
+        for extra in (dict(sources=self.scope[:1]), dict(source_limit=1),
+                      dict(sources=self.scope[:1], source_limit=2), dict(sources=self.scope, source_limit=9),
+                      dict(sources=[], source_limit=0), dict(run_id='other'), dict(knowledge_sources=self.scope),
+                      dict(read_mode='direct'), dict(query=' '), dict(passages_per_source=21)):
+            with self.subTest(extra=extra), patch.object(self, 'args', dict(self.args, **extra)):
+                self.assertEqual(await self.search(), 'INVALID_KNOWLEDGE_QUERY')
+        self.assertEqual(self.pins, [])
+
+    async def test_invalid_task_scope(self):
+        ref = self.scope[0]
+        for self.scope in (None, [], [ref, ref], [dict(ref, extra=1)], [dict(source_id='s0')]):
+            with self.subTest(scope=self.scope):
+                self.assertEqual(await self.search(), 'KNOWLEDGE_SCOPE_DENIED')
+        self.assertEqual(self.pins, [])
+
+    async def test_total_budgets_fail_without_truncation(self):
+        self.args['passages_per_source'] = self.hits = 20
+        self.assertEqual(await self.search(), 'TOOL_RESULT_TOO_LARGE')
+        last = self.scope.pop()
+        self.assertEqual(sum(len(x['passages']) for x in (await self.search())['items']), 160)
+        self.scope.append(last)
+        self.hits, self.text = 1, 'x' * 150000
+        self.assertEqual(await self.search(), 'TOOL_RESULT_TOO_LARGE')
