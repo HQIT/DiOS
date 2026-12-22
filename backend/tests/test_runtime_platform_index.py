@@ -14,7 +14,7 @@ from app.runtime.tool_catalog import FileToolCatalog
 from app.runtime.tool_invocations import ToolInvocations
 from app.services import knowledge_tool
 from app.services.knowledge_platform import PlatformProvider
-from app.services.knowledge_tool import INDEXED_SCHEMA
+from app.services.knowledge_tool import INDEXED_SCHEMA, RUN_SCOPE_SCHEMA
 from app.runtime.worker_tool_channel import WorkerToolChannel
 from app.runtime.database import RuntimeErrorCode
 
@@ -31,7 +31,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
     change = fixtures.KnowledgeTests.change
     url = '/api/os/runtime/knowledge/'
 
-    async def configure(self, publish=True):
+    async def configure(self, publish=True, schema=INDEXED_SCHEMA):
         self.enterContext(patch.multiple(settings, runtime_profiles_dir=str(self.profiles),
             runtime_knowledge_index_profile='review', runtime_knowledge_index_dir=str(self.root),
             runtime_knowledge_provider='knowledge-platform-v1'))
@@ -39,7 +39,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
                                                       schema={'type':'object'}, requires_e2ag=True)))
         tools, grants = {}, []
         for name, action, schema in [('build_index','knowledge.index.build',{'type':'object'}),
-                                     ('search_scoped','knowledge.search',INDEXED_SCHEMA)]:
+                                     ('search_scoped','knowledge.search',schema)]:
             spec = dict(transport='knowledge-local', name=name, input_schema=schema,
                         approval_required=False, result_schema={'type':'object','required':['content']})
             grant = dict(action=action, resource_kind='mcp_tool', resource_id=name,
@@ -92,8 +92,8 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         status = await self.client.get(self.url+'index-jobs/'+self.args[0], headers=self.auth)
         self.assertNotIn('receipt', status.json())
 
-    async def build(self, publish=True):
-        await self.configure(publish)
+    async def build(self, publish=True, schema=INDEXED_SCHEMA):
+        await self.configure(publish, schema)
         self.ref = await fixtures.KnowledgeTests.seeded(self)
         self.auth = self.headers_for('a')
         r = await self.client.post(self.url+'index-target', headers=self.auth, json=self.ref)
@@ -143,7 +143,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(denied['state'], 'failed')
 
     async def test_implicit_run_scope(self):
-        response = await self.build()
+        response = await self.build(schema=RUN_SCOPE_SCHEMA)
         target = dict(source_id='source', source_revision=1, object_ref=self.ref, **response)
         response = await self.client.post('/api/os/runtime/runs', headers=self.auth, json=dict(
             profile_id='review', goal='search', idempotency_key='lookup',

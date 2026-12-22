@@ -1,4 +1,4 @@
-"""One pinned, read-through source per committed E2AG tool invocation."""
+"""Authorized direct and indexed retrieval within a committed E2AG tool invocation."""
 from array import array
 from bisect import bisect_left
 from jsonschema import Draft202012Validator
@@ -34,6 +34,8 @@ INDEXED_SCHEMA = dict(_record(
         **INPUT_SCHEMA['properties']['sources']['items']['properties'], generation_id=_id))),
     required=['query', 'read_mode', 'passages_per_source'],
     dependentRequired=dict(sources=['source_limit'], source_limit=['sources']))
+# Register only these fields for agents that search the whole authorized Run.
+RUN_SCOPE_SCHEMA = _record(**{k: INDEXED_SCHEMA['properties'][k] for k in INDEXED_SCHEMA['required']})
 _indexed = Draft202012Validator(INDEXED_SCHEMA)
 _scope = Draft202012Validator({key: value for key, value in INDEXED_SCHEMA['properties']['sources'].items()
                                if key != 'maxItems'})

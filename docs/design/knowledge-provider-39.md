@@ -88,7 +88,7 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 
 检索前后和交付前逐份检查授权和有效代次，任一来源失效则整次失败，不跳过来源，也不改为直读。每份最多 20 条，单次合计最多 160 条，完整响应最多 1 MiB。超出合计限额返回 `TOOL_RESULT_TOO_LARGE`，不截断结果，可减小 `passages_per_source` 或收窄范围后重试。结果按固定范围内的来源顺序返回，`rank` 仅在单个来源内有效。
 
-工具目录固定了参数模式摘要。沿用旧模式的登记可继续使用显式来源形式，启用三字段形式须按新的 `INDEXED_SCHEMA` 重新登记并更新授权中的 `resource_version`。该配置仅提供受管检索。工具授权配置及拒绝发布用例见[集成测试](../../backend/tests/test_runtime_platform_index.py)。
+工具目录固定了参数模式摘要。沿用旧模式的登记可继续使用显式来源形式，只允许员工搜索本次任务完整范围时，按 `RUN_SCOPE_SCHEMA` 登记，模型无需填写来源。需要同时支持显式子集和完整范围时采用新版 `INDEXED_SCHEMA`。两种模式均须同步更新授权中的 `resource_version`。该配置仅提供受管检索。工具授权配置及拒绝发布用例见[集成测试](../../backend/tests/test_runtime_platform_index.py)。
 
 未启用该扩展时，现有查询不会生成索引任务。验证和发布阶段仅在具备对应事实时展示，当前无中间百分比。
 
