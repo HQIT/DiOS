@@ -23,6 +23,26 @@ from sqlalchemy.exc import OperationalError, InterfaceError
 from .schema import runs
 
 
+def _service_profile(raw, publishing):
+    package = "package_source" if publishing else "package_lock"
+    fields = {package} if publishing else {package, "packaged_mounts"}
+    launch = raw.get("launch", {})
+    command = launch.get("command") if isinstance(launch, dict) else None
+    if (not isinstance(launch, dict) or not isinstance(launch.get("image"), str)
+            or not isinstance(launch.get("network"), str)
+            or (command is not None and (not isinstance(command, list) or not command))
+            or not raw.get(package) or not raw.get("agent_adapter")
+            or launch.get("kind") != "service" or not launch.get("network")
+            or launch["network"] in {"none", "host"} or raw.get("secrets")
+            or set(launch) - {"kind", "image", "command", "network"}
+            or set(raw) - fields - {"id", "bridge", "launch", "agent_adapter", "governance", "secrets"}):
+        raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
+    spec = LaunchSpec(launch["image"], tuple(command) if command else None,
+                      kind="service", network=launch["network"])
+    spec.validate()
+    return raw["id"], spec
+
+
 def read_profile(path, *, value=None, allow_unfrozen_packages=False, package_revision=False):
     value = json.loads(Path(path).read_text(encoding='utf-8')) if value is None else value
     if not allow_unfrozen_packages and ('package_source' in value or 'package_lock' in value):
@@ -38,6 +58,8 @@ def read_profile(path, *, value=None, allow_unfrozen_packages=False, package_rev
         from .model_channel import validate_model_channel
         validate_model_channel(value)
     identifier(value['id'])
+    if value.get('bridge') == 'service-http-v1' and (package_revision or allow_unfrozen_packages):
+        return _service_profile(value, allow_unfrozen_packages)
     if value.get('bridge') == 'a2a-0.3-jsonrpc':
         if value.get('isolation') is not None:raise RuntimeErrorCode('EXECUTION_ISOLATION_UNSUPPORTED')
         from .a2a_profile import read

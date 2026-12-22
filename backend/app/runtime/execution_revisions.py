@@ -8,11 +8,10 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from .adapter import LaunchSpec
 from .database import RuntimeErrorCode
 from .revision_schema import require, revisions
 from .revisions import DEPENDENCY_KINDS, Revisions, representation
-from .store import digest, identifier
+from .store import digest
 
 FORMAT = "dios-execution-profile-v1"
 
@@ -51,32 +50,9 @@ def adapter_descriptor(raw):
     }
 
 
-def _profile(raw):
-    from .worker import read_profile
-
-    if raw.get("bridge") != "service-http-v1":
-        return read_profile("immutable-profile", value=raw, package_revision=True)
-    identifier(raw["id"])
-    launch = raw.get("launch", {})
-    command = launch.get("command") if isinstance(launch, dict) else None
-    if (not isinstance(launch, dict) or not isinstance(launch.get("image"), str)
-            or not isinstance(launch.get("network"), str)
-            or (command is not None and (not isinstance(command, list) or not command))
-            or not raw.get("package_lock") or not raw.get("agent_adapter")
-            or launch.get("kind") != "service" or not launch.get("network")
-            or launch["network"] in {"none", "host"} or raw.get("secrets")
-            or set(launch) - {"kind", "image", "command", "network"}
-            or set(raw) - {"id", "bridge", "launch", "package_lock", "packaged_mounts",
-                           "agent_adapter", "governance", "secrets"}):
-        raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
-    spec = LaunchSpec(launch["image"], tuple(command) if command else None,
-                      kind="service", network=launch["network"])
-    spec.validate()
-    return raw["id"], spec
-
-
 def compile_profile(raw):
     from .work_policy import security_profile
+    from .worker import read_profile
 
     # Copy before stripping Secret descriptors from the public configuration.
     raw = json.loads(json.dumps(raw, allow_nan=False))
@@ -88,7 +64,7 @@ def compile_profile(raw):
     from .application_contracts import require as require_application
 
     require_application(raw)
-    profile_id, spec = _profile(raw)
+    profile_id, spec = read_profile("immutable-profile", value=raw, package_revision=True)
     mode, refs = security_profile("immutable-profile", raw=raw)
     dependencies = {kind: [] for kind in sorted(DEPENDENCY_KINDS)}
     if package_lock:
@@ -175,6 +151,7 @@ def compile_profile(raw):
 
 def decode(record):
     from .work_policy import security_profile
+    from .worker import read_profile
 
     value = record["manifest"]
     config = value["configuration"]
@@ -191,7 +168,7 @@ def decode(record):
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_PROFILE_REQUIRED")
     raw = dict(config["execution_profile"], secrets=config["secret_bindings"])
-    profile_id, spec = _profile(raw)
+    profile_id, spec = read_profile("immutable-profile", value=raw, package_revision=True)
     mode, refs = security_profile("immutable-profile", raw=raw)
     if (
         profile_id != value["definition_id"]
@@ -293,7 +270,7 @@ async def publish_profile(db, scope, path, key, actor):
     read_profile(path, value=raw, allow_unfrozen_packages=True)
     security_profile(path, raw=raw)
     freeze_console(raw)
-    if raw.get("bridge") == "jsonl-v1":
+    if raw.get("bridge") in ("jsonl-v1", "service-http-v1"):
         import docker
         from docker.errors import ImageNotFound
 
@@ -309,6 +286,8 @@ async def publish_profile(db, scope, path, key, actor):
                     from .revision_mounts import package
 
                     package(client, raw)
+                    if raw["bridge"] == "service-http-v1" and raw["launch"].get("mounts") == []:
+                        del raw["launch"]["mounts"]
                 except ImageNotFound:
                     raise RuntimeErrorCode("RUNTIME_IMAGE_MISSING") from None
                 finally:
