@@ -55,7 +55,7 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         catalog.write_text(json.dumps(dict(version=1, tools=tools)))
         self.gate = ToolInvocations(self.console.store, self.policy, FileToolCatalog(catalog), self.console.provider, None)
         self.console.tools = self.gate
-        await self.console.store.register_worker('worker', 'instance', 'host', 123)
+        await self.console.store.register_worker('worker', 'instance', 'host', 123, slots=2)
 
     async def claim(self, run_id):
         store = self.console.store
@@ -109,9 +109,22 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response['generation_id'], status.json()['receipt']['generation_id'])
         target = dict(source_id='source', source_revision=1, object_ref=self.ref, **response)
         args = dict(query='共同',read_mode='indexed',source_limit=1,passages_per_source=2,sources=[target])
+        stale = dict(target, generation_id='other')
+        # The build run has object access but no search scope.
+        unbound = await self.gate.request(*self.call_args, 'search_scoped', args, 'unbound')
+        denied = await self.gate.dispatch(self.args[0], unbound['id'], unbound['version'])
+        self.assertEqual(denied['state'], 'failed')
+        response = await self.client.post('/api/os/runtime/runs', headers=self.auth, json=dict(
+            profile_id='review', goal='search', idempotency_key='lookup',
+            input_payload=dict(id='lookup', name='lookup', knowledge_sources=[target, stale])))
+        self.assertEqual(response.status_code, 202, response.text)
+        await self.claim(response.json()['id'])
         result = await self.invoke('search_scoped', args, 'query')
         self.assertEqual(result['items'][0]['passages'][0]['text'], '共同 中文🙂来源')
-        stale = dict(target, generation_id='other')
+        outside = dict(args, sources=[dict(target,source_id='outside')])
+        attempted = await self.gate.request(*self.call_args, 'search_scoped', outside, 'outside')
+        denied = await self.gate.dispatch(self.args[0], attempted['id'], attempted['version'])
+        self.assertEqual(denied['state'], 'failed')
         mixed = dict(args, source_limit=2, sources=[target, stale])
         rejected = await self.gate.request(*self.call_args, 'search_scoped', mixed, 'mixed')
         result = await self.gate.dispatch(self.args[0], rejected['id'], rejected['version'])
