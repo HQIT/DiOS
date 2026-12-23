@@ -4,20 +4,26 @@ import asyncio
 import hashlib
 import json
 import os
+import secrets
+import time
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.config import settings
 from app.models.tables import Agent, ManagedServiceOwner
+from app.runtime.authorization import authorize_work
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.execution_revisions import compile_profile, load_profile, publish_profile
 from app.runtime.package_lock import manifest
+from app.runtime.principal_updates import update
 from app.runtime.revisions import Revisions
-from app.runtime.schema import runs
+from app.runtime.schema import attempts, runs
 from app.runtime.store import digest
+from app.runtime.work_auth_schema import work
+from app.runtime.work_authorizations import WorkAuthorizationVerifier
 from app.services import managed_admission
 from app.services.managed_service_recovery import CallOwner
 from tests import test_managed_runtime as fixtures
@@ -141,6 +147,105 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeErrorCode, "SERVICE_CALL_ALREADY_DISPATCHED"):
             await self.submit()
         self.adapter.start.assert_not_awaited()
+
+    def principals(self):
+        config = self.policy.configuration()
+        name = self.raw["id"]
+        permissions = config["profiles"][name]["permissions"]["caller"]
+        catalog = self.root / "principals.json"
+        config["identity_catalog"] = str(catalog)
+        self.policy.path.write_text(json.dumps(config))
+        now = time.time()
+        tokens = {key: secrets.token_urlsafe(32) for key in ("alice", "bob", "outside")}
+        rows = {
+            key: dict(subject=key, actor="service", scope=scope, enabled=True, revision=1,
+                      expires_at=now + 3600, profiles={name: dict(actions=["run.submit"], permissions=permissions)},
+                      tokens=[dict(sha256=hashlib.sha256(tokens[key].encode()).hexdigest(),
+                                   enabled=True, not_before=now, expires_at=now + 3600)])
+            for key, scope in (("alice", self.store.scope), ("bob", self.store.scope), ("outside", "other"))
+        }
+        doc = dict(version=1, issuer="fixture", audience="dios-runtime", principals=rows)
+        catalog.write_text(json.dumps(doc))
+        provider = self.policy.identity_provider()
+        return {key: provider.authenticate(token, rows[key]["scope"]) for key, token in tokens.items()}
+
+    def submit_as(self, principal):
+        return self.owner.submit(self.store, self.ref, self.policy, self.request, principal=principal)
+
+    async def test_call_requires_a_current_principal_in_the_same_scope(self):
+        people = self.principals()
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_UNAUTHENTICATED"):
+            await self.submit_as(people["outside"])
+        run = await self.submit_as(people["alice"])
+        self.assertEqual(run["id"], (await self.submit_as(people["alice"]))["id"])
+        with self.assertRaisesRegex(RuntimeErrorCode, "IDEMPOTENCY_CONFLICT"):
+            await self.submit_as(people["bob"])
+        receipt = await update(self.store, self.policy.identity_provider().path, "alice", 1, {"enabled": False})
+        self.assertEqual(receipt["direct_work_revoked"], 1)
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PRINCIPAL_REVOKED"):
+            await self.submit_as(people["alice"])
+        attempt = await self.store.claim(*self.worker, **self.claim)
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PRINCIPAL_REVOKED"):
+            await authorize_work(self.store, run, attempt, "execute",
+                                 verifier=WorkAuthorizationVerifier(self.store, self.policy))
+
+    async def queue_registration(self, principal):
+        # PostgreSQL revision reads take the same advisory lock. Read the immutable
+        # snapshot before the competing write so only the submission is queued.
+        if self.db.write_gate is None:
+            snapshot = await load_profile(self.db, self.store.scope, self.ref)
+            self.enterContext(patch("app.runtime.execution_revisions.load_profile", return_value=snapshot))
+
+        async def enqueue():
+            self.pending = asyncio.create_task(self.submit_as(principal))
+            async with asyncio.timeout(5):
+                if self.db.write_gate:
+                    while not self.db.write_gate.snapshot()["queued"]:
+                        await asyncio.sleep(0.005)
+                else:
+                    # Match only this scope's 64-bit transaction lock (Database._transaction).
+                    key = hashlib.sha256(self.store.scope.encode()).digest()
+                    waiting = text(
+                        "SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted "
+                        "AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) "
+                        "AND classid=:hi AND objid=:lo AND objsubid=1"
+                    )
+                    parts = {"hi": int.from_bytes(key[:4], "big"), "lo": int.from_bytes(key[4:8], "big")}
+                    async with self.db.engine.connect() as c:
+                        while not await c.scalar(waiting, parts):
+                            await asyncio.sleep(0.005)
+        return enqueue
+
+    async def assert_registration_rejected(self, code):
+        with self.assertRaisesRegex(RuntimeErrorCode, code):
+            await self.pending
+        async with self.db.read(self.store.scope) as c:
+            for table in (runs, work):
+                self.assertIsNone(await c.scalar(select(table.c.id).where(table.c.scope == self.store.scope)))
+            self.assertIsNone(await c.scalar(select(attempts.c.id).where(attempts.c.worker_id == self.worker[0])))
+        self.assertIsNone(await self.store.claim(*self.worker, **self.claim))
+
+    async def test_disable_committed_before_queued_registration(self):
+        enqueue = await self.queue_registration(self.principals()["alice"])
+        receipt = await update(self.store, self.policy.identity_provider().path, "alice", 1,
+                               {"enabled": False}, authorize=enqueue)
+        self.assertEqual(receipt["direct_work_revoked"], 0)
+        await self.assert_registration_rejected("AUTH_PRINCIPAL_REVOKED")
+
+    async def test_revision_changed_while_registration_queued(self):
+        enqueue = await self.queue_registration(self.principals()["alice"])
+        await update(self.store, self.policy.identity_provider().path, "alice", 1,
+                     {"expires_at": time.time() + 1800}, authorize=enqueue)
+        await self.assert_registration_rejected("AUTH_PRINCIPAL_REVOKED")
+
+    async def test_policy_changed_while_registration_queued(self):
+        enqueue = await self.queue_registration(self.principals()["alice"])
+        async with self.db.transaction(self.store.scope):
+            await enqueue()
+            config = self.policy.configuration()
+            config["profiles"][self.raw["id"]]["work_scope"] = "other"
+            self.policy.path.write_text(json.dumps(config))
+        await self.assert_registration_rejected("WORK_POLICY_CHANGED")
 
     async def test_closed_call_and_changed_policy_or_version(self):
         await self.submit()
