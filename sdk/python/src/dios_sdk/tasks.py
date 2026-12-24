@@ -96,6 +96,18 @@ class TaskClient:
     def search_knowledge(self, query, *, limit=3):
         return self._request('/knowledge/search', method='POST', body={'query':query,'limit':limit})
 
+    def knowledge_excerpts(self, object_ref, snapshot_id, selectors):
+        result = self._request('/knowledge/excerpts', method='POST',
+                               body=dict(object_ref=object_ref, snapshot_id=snapshot_id, selectors=selectors))
+        excerpts = result.get('excerpts')
+        if (set(result) != {'object_ref', 'snapshot_id', 'excerpts'} or result['object_ref'] != object_ref
+                or result['snapshot_id'] != snapshot_id or not isinstance(excerpts, list)
+                or len(excerpts) != len(selectors)
+                or any(not isinstance(text, str) or len(text) != selector['end'] - selector['start']
+                       for text, selector in zip(excerpts, selectors))):
+            raise WorkloadError('TASK_RESPONSE_INVALID')
+        return excerpts
+
     def replace_knowledge_source(self, source_id, object_ref, provenance, *, expected_revision, idempotency_key, expires_at=None):
         return self._request('/knowledge/sources/'+quote(source_id,safe=''),method='PUT',
             body={'expected_revision':expected_revision,'idempotency_key':idempotency_key,'state':'active',

@@ -37,6 +37,19 @@ class ClientTests(unittest.TestCase):
         self.status=404;self.body={'detail':'AUTH_ACTION_DENIED'}
         with self.assertRaises(ApiError):self.client.tools('run/id')
 
+    def test_knowledge_excerpts_validate_response(self):
+        request=dict(object_ref={'kind':'file','id':'one','version':1},snapshot_id='sha256:'+'a'*64,
+            selectors=[{'type':'TextPositionSelector','start':2,'end':4}])
+        good=dict(object_ref=request['object_ref'],snapshot_id=request['snapshot_id'],excerpts=['文🙂'])
+        self.body=good
+        self.assertEqual(self.client.knowledge_excerpts(**request),['文🙂'])
+        self.assertEqual(self.requests[-1][:3],('POST','/api/os/runtime/knowledge/excerpts',request))
+        for bad in [{'excerpts':[]},{'excerpts':['x']},{'excerpts':[1]},{'excerpts':None},
+                    {'snapshot_id':'sha256:'+'b'*64},{'object_ref':{}},{'extra':1}]:
+            with self.subTest(bad=bad):
+                self.body=dict(good,**bad)
+                with self.assertRaisesRegex(WorkloadError,'TASK_RESPONSE_INVALID'):self.client.knowledge_excerpts(**request)
+
     def test_registered_and_dynamic_submission_preserve_keys_and_input(self):
         self.client.submit('profile','input','中文目标',idempotency_key='stable')
         self.client.submit_input('profile',{'id':'input','name':'中文','payload':{'opaque':1}},'goal',idempotency_key='dynamic')

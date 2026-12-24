@@ -167,6 +167,7 @@ Worker 通过工具通道请求 `search_scoped`。E2AG 授权通过后，[DiOS �
 | --- | --- |
 | `GET /capabilities` | 返回协议版本、支持操作、格式、限额、索引及缓存模式 |
 | `POST /search` | `{query, limit}`；返回获准文本、对象摘要、来源版本和位置 |
+| `POST /excerpts` | `{object_ref, snapshot_id, selectors}`；按 1–20 个 `TextPositionSelector`（Unicode 码点，左闭右开）返回固定对象版本的 `excerpts`，合计最多 1 MiB UTF-8。要求对象读取与下载权限，不要求登记来源；摘要不符返回 `KNOWLEDGE_VIEW_CHANGED`。SDK 0.1.25 方法为 `knowledge_excerpts` |
 | `GET /sources/{source_id}` | 管理者读取来源当前修订号与绑定，用于冲突处理 |
 | `PUT /sources/{source_id}` | 管理者替换或删除来源；要求 `expected_revision` 和 `idempotency_key` |
 
