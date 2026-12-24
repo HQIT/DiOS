@@ -224,6 +224,33 @@ class CollectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["collected_blobs"], 0)
         self.assertTrue((self.root / "objects" / fresh["storage"]["key"]).exists())
 
+    async def test_interrupted_registration_survives_collection_and_same_key_retry(
+        self,
+    ):
+        import hashlib
+        from app.runtime.object_schema import receipts
+
+        # The final metadata read runs after every insert, just before commit.
+        with (
+            patch.object(self.catalog, "_get", side_effect=OSError("interrupted")),
+            self.assertRaisesRegex(OSError, "interrupted"),
+        ):
+            await self.publish("interrupted")
+        async with self.db.read(self.scope) as c:
+            self.assertIsNone((await c.execute(receipts.select())).first())
+        await self.offline()
+        blob = self.root / "objects" / hashlib.sha256(b"content").hexdigest()
+        self.assertEqual(blob.read_bytes(), b"content")
+        report = collect(self.url, self.root / "objects", apply=True, key="gc")
+        self.assertEqual(report["collected_blobs"], 0)
+        self.assertEqual(blob.read_bytes(), b"content")
+        self.reopen()
+        recovered = await self.publish("interrupted")
+        self.assertEqual(recovered["storage"]["key"], blob.name)
+        self.assertEqual(await self.catalog.get(recovered["ref"]), recovered)
+        self.assertEqual(await self.publish("interrupted"), recovered)
+        self.assertEqual(b"".join(self.provider.read(blob.name)), b"content")
+
     async def test_pending_collection_restores_and_new_target_finishes_release(self):
         from app.runtime.storage_lease import bind_storage
 
