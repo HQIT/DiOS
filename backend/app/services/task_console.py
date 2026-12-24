@@ -365,6 +365,10 @@ class TaskConsole:
                     item['session_id']=None
             visible_attempts.append(item)
         rows=visible_attempts
+        # Other projections expose a session only when it matches its readable attempt session.
+        sessions={a['id']:a['session_id'] for a in rows}
+        for item in model_usage['items']:
+            if item['session_id']!=sessions.get(item['attempt_id']):item['session_id']=None
         kinds={}
         for payload,kind in kind_events:
             detail=payload['detail']
@@ -391,6 +395,8 @@ class TaskConsole:
                     'freshness':'final' if terminal else ('fresh' if (agent.get('observed_at') or 0)>=now-15 else 'stale')}
         from app.runtime.work_authorizations import view
         authorization=await view(self.store,run_id)
+        grant=authorization.get('grant')
+        if grant and grant['session_id']!=sessions.get(grant['attempt_id']):grant['session_id']=None
         access=[]
         for action in ('run.read','run.cancel','run.revoke','artifact.read','tool.read','tool.approve'):
             try:await asyncio.to_thread(self.check_access,run,action);access.append(action)

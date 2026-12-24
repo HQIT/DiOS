@@ -18,6 +18,8 @@ from app.runtime.object_access_schema import decisions
 from app.runtime.objects import Objects
 from app.runtime.principals import FilePrincipals
 from app.runtime.recovery import backup_sqlite, restore_sqlite
+from app.runtime.usage_schema import observations
+from app.runtime.work_auth_schema import grants
 from app.services.object_access import ObjectReader
 import test_runtime_objects as fixtures
 
@@ -259,6 +261,58 @@ class ObjectAccessTests(unittest.IsolatedAsyncioTestCase):
             ).status_code,
             404,
         )
+
+    async def test_usage_and_grant_sessions_follow_attempt_session_acl(self):
+        run = await self.submit_as("a")
+        await self.finish()
+        attempt = (await self.console.detail(run["id"]))["attempts"][0]
+        session = attempt["session_id"]
+        self.assertTrue(session)
+        async with self.db.transaction("one") as c:
+            await c.execute(
+                observations.insert().values(
+                    scope="one",
+                    run_id=run["id"],
+                    attempt_id=attempt["id"],
+                    session_id=session,
+                    sequence=1,
+                    kind="acp_session",
+                    value={"quality": "reported", "values": {"used": 1, "size": 2}},
+                    digest="0" * 64,
+                    evidence={},
+                    recorded_at=time.time(),
+                )
+            )
+            await c.execute(
+                grants.update()
+                .where(grants.c.attempt_id == attempt["id"])
+                .values(session_id=session)
+            )
+
+        async def check(expected_attempt, expected_other):
+            detail = (await self.get("a", "runs/" + run["id"])).json()
+            self.assertEqual(detail["attempts"][0]["session_id"], expected_attempt)
+            usage = detail["model_usage"]["items"][0]
+            self.assertEqual(usage["session_id"], expected_other)
+            self.assertEqual(usage["values"], {"used": 1, "size": 2})
+            self.assertEqual(
+                detail["authorization"]["grant"]["session_id"], expected_other
+            )
+
+        await check(session, session)
+        ref = attempt["object_ref"]
+        await self.set_policy(ref, [])
+        await check(None, None)
+        await self.set_policy(ref, ["a"], 1, "restore")
+        await check(session, session)
+        async with self.db.transaction("one") as c:
+            for table in (observations, grants):
+                await c.execute(
+                    table.update()
+                    .where(table.c.attempt_id == attempt["id"])
+                    .values(session_id="other-session")
+                )
+        await check(session, None)
 
     async def test_revocation_during_blocking_provider_read_drops_pending_chunk(self):
         ref = await self.publish(data=b"firstsecond")
