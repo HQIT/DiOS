@@ -181,7 +181,8 @@ class WorkerToolChannel:
         if method=='describe':
             from app.services.child_tasks import tool_schemas
             child_aliases=list(self.policy.get('children',{}).get('profiles',{}))
-            return {'tools':[{'name':alias,'description':'E2AG governed tool: '+alias,'inputSchema':reg['input_schema']}
+            return {'tools':[{'name':alias,'description':reg['input_schema'].get('description') or 'E2AG governed tool: '+alias,
+                              'inputSchema':reg['input_schema']}
                 for alias,reg in self.registered.items()]+(tool_schemas(child_aliases) if child_aliases else []), 'client_read_tool':self.policy.get('client_read_tool'),
                 'child_tasks':child_aliases}
         if self.session_id is None:raise RuntimeErrorCode('TOOL_SESSION_NOT_READY')
