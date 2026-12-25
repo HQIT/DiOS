@@ -26,6 +26,23 @@ class WorkerToolChannelTests(unittest.IsolatedAsyncioTestCase):
     async def request(self):
         return await self.channel.handle({'method':'request','params':{'tool':'search','arguments':{'query':'evidence'},'key':'stable-call'}})
 
+    async def test_describe_uses_registered_scope_and_preserves_fallback(self):
+        from app.services.knowledge_tool import RUN_SCOPE_SCHEMA
+        from jsonschema import Draft202012Validator
+        request = {'method': 'describe', 'params': {}}
+        self.assertEqual((await self.channel.handle(request))['tools'][0]['description'],
+                         'E2AG governed tool: search')
+        self.channel.registered['search'] = dict(input_schema=RUN_SCOPE_SCHEMA)
+        tool, = (await self.channel.handle(request))['tools']
+        self.assertIn('全部已授权资料', tool['description'])
+        query = tool['inputSchema']['properties']['query']
+        self.assertIn('字面匹配', query['description'])
+        validator = Draft202012Validator(query)
+        for value in ('核', '项目合同归档核验编号', ' 归档 窗口 '):
+            self.assertTrue(validator.is_valid(value))
+        for value in ('', '  ', 'x' * 501):
+            self.assertFalse(validator.is_valid(value))
+
     async def test_channel_has_no_identity_override_or_approval_method(self):
         for message in [
             {'method':'approve','params':{}},

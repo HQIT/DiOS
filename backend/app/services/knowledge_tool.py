@@ -38,6 +38,12 @@ INDEXED_SCHEMA = dict(_record(
 RUN_SCOPE_SCHEMA = _record(
     query=INDEXED_SCHEMA['properties']['query'], read_mode=dict(type='string', enum=['indexed']),
     passages_per_source=INDEXED_SCHEMA['properties']['passages_per_source'])
+RUN_SCOPE_SCHEMA['description'] = (
+    '一次检索当前任务全部已授权资料。items 按命中资料返回，passages 是原文片段。'
+    '证据充分时直接作答并注明出处。证据不足时说明哪些内容未找到，不推断缺失信息。')
+RUN_SCOPE_SCHEMA['properties']['query'] = dict(
+    RUN_SCOPE_SCHEMA['properties']['query'], pattern=r'^[\s\S]*\S[\s\S]*$',
+    description='输入原文可能包含的完整关键词或短语，多个词用空格分开，按字面匹配。不支持查询语法、引号或资料编号筛选。')
 _indexed = Draft202012Validator(INDEXED_SCHEMA)
 _scope = Draft202012Validator({key: value for key, value in INDEXED_SCHEMA['properties']['sources'].items()
                                if key != 'maxItems'})
