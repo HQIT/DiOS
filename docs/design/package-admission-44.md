@@ -32,7 +32,9 @@ DiOS 以固定包摘要为准入对象。包内容、来源版本、许可证或
 
 ## 智能体适配器准入
 
-采用运行契约 0.2 时，将 [DiAgent 声明片段](https://github.com/HQIT/DiAgent/blob/bab7c869d5e1646cc25df1a4d498cf90563706e1/schema/adapter.schema.json)中的 `adapter` 和 `capabilities` 放入根包的 `declaration`，保留来源与许可。适配器标识、版本、Harness 版本、传输和输入上限随包摘要一起复核。声明不授予工具权限。
+采用运行契约 0.2 时，将 DiAgent 声明中的 `adapter` 和 `capabilities` 放入根包的 `declaration`，保留来源与许可。适配器标识、版本、Harness 版本、传输和输入上限随包摘要一起复核。声明不授予工具权限。
+
+[DiAgent 初版声明格式](https://github.com/HQIT/DiAgent/blob/bab7c869d5e1646cc25df1a4d498cf90563706e1/schema/adapter.schema.json)只列出 Task 的 `task-files` 和 `jsonl-v1`。登记 Service 时，使用包含 `service-http-v1` 的 `schema/adapter.schema.json`，将 `adapter.transport` 设为 `service-http-v1`。
 
 以下为冻结执行配置的增量字段，`agent` 对应锁文件中唯一声明适配器的根包，类型为 `harness`。
 
@@ -42,9 +44,12 @@ DiOS 以固定包摘要为准入对象。包内容、来源版本、许可证或
 }
 ```
 
-- 编译时要求 E2AG、版本匹配、传输与 Worker 一致，且输入上限已核定。当前受管入口支持 `jsonl-v1`。DSH 样例使用 `task-files`，可登记，按 JSONL 启动会被拒绝。
+- 编译时要求 E2AG、版本匹配、传输与 Worker 一致，且输入上限已核定。当前受管 Task 入口使用 `jsonl-v1`。
+- `task-files` 和 `service-http-v1` 均可登记，绑定 JSONL 配置时返回 `ADAPTER_TRANSPORT_UNSUPPORTED`。Service 的冻结版本使用 `bridge: service-http-v1` 和 `launch.kind: service`，固定镜像摘要与部署网络。普通 Task Worker 不接受这个启动配置。
 - 即使 `requires` 为空，根包也须具备上下文隔离、取消确认和原生工具拦截能力。额外要求由同一包满足，依赖包的能力不叠加。
 - 入队前按 Worker 对 `payload` 的 JSON 编码计算 UTF-8 字节数，并沿用现有包复核和 E2AG 授权检查。能力的真实行为由复核证据证明。
+
+持有调用锁的 `CallOwner` 使用 `service:<call_id>` 在当前作用域登记 Run。应用入口须提供经过验证的同作用域主体和本人委托，省略主体的策略路径只供受信内部调用。每次重试均复核准入权限。首次写入在与主体更新相同的作用域写锁内再次核验主体修订和工作策略，排队期间主体停用、修订或授权变化时拒绝登记。账本保存调用标识、协议和请求摘要，消息正文留在调用方。相同输入重试返回原 Run，输入、主体、工作范围或冻结版本变化时拒绝登记。登记时不创建 Attempt，不启动进程，也不派发 HTTP 请求。
 
 管理员在冻结配置中为每个 Agent 指定稳定的 `agent_ref`，沿用包名的字符规则。同一 Agent 跨版本沿用同一引用，使用相同适配器的不同 Agent 分别指定引用。首次升级已包含 `agent_adapter` 的配置时，先排空旧任务，补齐引用并重新发布。未启用适配器契约的配置沿用原准入规则。
 

@@ -38,6 +38,42 @@ class CallOwner:
             raise
         return self.id
 
+    async def submit(self, store, revision_ref, policy, request, *, principal=None):
+        """Register immutable call identity. Only the live caller retains the HTTP body."""
+        from app.db.database import async_session
+        from app.runtime.adapter_contract import require_adapter
+        from app.runtime.execution_revisions import load_profile
+        from app.runtime.principals import admit
+        from app.runtime.store import digest
+
+        async with self.closing:
+            if not self.started or self.closed or store.scope != settings.runtime_scope:
+                raise RuntimeErrorCode("SERVICE_CALL_NOT_ACTIVE")
+            if principal is not None and (not isinstance(principal, dict) or principal.get("scope") != store.scope):
+                raise RuntimeErrorCode("AUTH_UNAUTHENTICATED")
+            raw, name, spec, _, refs = await load_profile(store.db, store.scope, revision_ref)
+            if raw["bridge"] != "service-http-v1":
+                raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
+            require_adapter(raw, raw["package_lock"], payload=request)
+            binding = {"protocol": raw["bridge"], "call_id": self.id, "request_digest": digest(request)}
+            async with async_session() as db:
+                await managed_admission.validate_owned_call(db, self.id, raw["agent_adapter"]["agent_ref"])
+            profile_digest = spec.fingerprint()
+            grant = await asyncio.to_thread(admit, policy, name, profile_digest, refs, principal)
+
+            async def recheck(_):
+                # Principal updates share this scope's write transaction with new registrations.
+                current = await asyncio.to_thread(admit, policy, name, profile_digest, refs, principal)
+                if current["policy_digest"] != grant["policy_digest"]:
+                    raise RuntimeErrorCode("WORK_POLICY_CHANGED")
+
+            value = {"runtime_profile": name, "profile_digest": profile_digest, "transport_binding": binding}
+            if principal is not None:
+                value["principal"] = principal
+            return await store.submit(
+                "service:" + self.id, value, authorization=grant, revision_ref=revision_ref, admission_guard=recheck
+            )
+
     async def close(self, error="SERVICE_CALL_INTERRUPTED"):
         # Starlette uses level cancellation; complete persistence before releasing
         # the lock. A process kill releases the native lock for the reconciler.

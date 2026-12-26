@@ -19,6 +19,9 @@ FORMAT = "dios-execution-profile-v1"
 def adapter_descriptor(raw):
     bridge = raw["bridge"]
     names = {
+        "service-http-v1": (
+            "service-http-v1", ("adapter.py", "docker_adapter.py"),
+        ),
         "jsonl-v1": (
             "local-docker-v1",
             ("adapter.py", "docker_adapter.py", "bridge.py", "execution_isolation.py"),
@@ -77,7 +80,7 @@ def compile_profile(raw):
                 }
             )
     dependencies["adapter"] = [adapter_descriptor(raw)]
-    if raw["bridge"] == "jsonl-v1":
+    if raw["bridge"] in {"jsonl-v1", "service-http-v1"}:
         inputs = raw.get("input_mount_targets", [])
         if (
             not isinstance(inputs, list)
@@ -210,6 +213,17 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
         or value.get("secret_refs", []) != refs
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_BINDING_INVALID")
+    binding = value.get("transport_binding", {})
+    if raw["bridge"] == "service-http-v1":
+        if (not isinstance(binding, dict) or binding.get("protocol") != raw["bridge"]
+                or set(binding) != {"protocol", "call_id", "request_digest"} or "payload" in value
+                or not isinstance(binding.get("call_id"), str) or not binding["call_id"]
+                or not isinstance(binding.get("request_digest"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", binding["request_digest"])
+                or not value.get("work_scope_digest")):
+            raise RuntimeErrorCode("SERVICE_CALL_BINDING_REQUIRED")
+    elif isinstance(binding, dict) and binding.get("protocol") == "service-http-v1":
+        raise RuntimeErrorCode("ADAPTER_TRANSPORT_UNSUPPORTED")
     if mode == "e2ag" and not authorized:
         raise RuntimeErrorCode("WORK_AUTHORIZATION_REQUIRED")
     if "package_lock" in raw:
@@ -256,7 +270,7 @@ async def publish_profile(db, scope, path, key, actor):
     read_profile(path, value=raw, allow_unfrozen_packages=True)
     security_profile(path, raw=raw)
     freeze_console(raw)
-    if raw.get("bridge") == "jsonl-v1":
+    if raw.get("bridge") in ("jsonl-v1", "service-http-v1"):
         import docker
         from docker.errors import ImageNotFound
 
@@ -272,6 +286,8 @@ async def publish_profile(db, scope, path, key, actor):
                     from .revision_mounts import package
 
                     package(client, raw)
+                    if raw["bridge"] == "service-http-v1" and raw["launch"].get("mounts") == []:
+                        del raw["launch"]["mounts"]
                 except ImageNotFound:
                     raise RuntimeErrorCode("RUNTIME_IMAGE_MISSING") from None
                 finally:
