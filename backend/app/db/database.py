@@ -1,3 +1,4 @@
+from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
@@ -95,9 +96,15 @@ def _bootstrap_master_agent(sync_conn):
         pass
 
 
+def _add_service_image(conn):
+    if "service_image" not in {column["name"] for column in inspect(conn).get_columns("agents")}:
+        conn.execute(text("ALTER TABLE agents ADD COLUMN service_image VARCHAR(512)"))
+
+
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_add_service_image)
     if "sqlite" in settings.database_url:
         async with engine.connect() as conn:
             await conn.run_sync(_add_agent_mcp_server_ids)

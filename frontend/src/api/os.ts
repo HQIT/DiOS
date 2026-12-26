@@ -26,6 +26,7 @@ export const api = {
   deleteModel: (id: string) => request<void>(`/models/${id}`, { method: "DELETE" }),
 
   // Agents
+  listServiceImages: () => request<string[]>("/agents/service-images"),
   listAgents: (params?: { group?: string; mode?: string }) => {
     const q = new URLSearchParams();
     if (params?.group) q.set("group", params.group);

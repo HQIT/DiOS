@@ -35,6 +35,7 @@ class Agent(Base):
     id: Mapped[str] = mapped_column(String(12), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     mode: Mapped[str] = mapped_column(String(16), default="service")  # service (常驻可聊天) | task (一次性任务)
+    service_image: Mapped[str | None] = mapped_column(String(512))
     group: Mapped[str] = mapped_column(String(128), default="")
     role: Mapped[str] = mapped_column(String(16), default="agent")
     description: Mapped[str] = mapped_column(Text, default="")
