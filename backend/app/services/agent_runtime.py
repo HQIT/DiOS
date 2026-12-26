@@ -1,64 +1,36 @@
 """Managed Agent service configuration and health; lifecycle via RuntimeAdapter."""
 import asyncio
-import json
-import logging
 import os
 from pathlib import Path
 
-import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models.tables import Agent, AgentRuntime, LLMModel, McpServer
+from app.models.tables import Agent, AgentRuntime, ManagedServiceCall
 from app.runtime.database import RuntimeErrorCode
-from app.services import managed_runtime
+from app.services import managed_files, managed_runtime, service_runtime_config
 from app.services.http_internal import internal_client
 
-logger = logging.getLogger(__name__)
 
-async def _sync_agent_workspace(agent: Agent, db: AsyncSession) -> dict[str, str]:
-    """为 Agent 的 workspace 生成 models.yaml 和 mcp_servers.json，返回环境变量 dict。"""
+def _sync_agent_workspace(agent: Agent, config: service_runtime_config.ServiceSnapshot, directory: Path):
     workspace = Path(agent.workspace_path)
     workspace.mkdir(parents=True, exist_ok=True)
-    # 业务凭据放最底层，系统 env 会覆盖同名 key（系统优先）
-    env: dict[str, str] = {}
-    for k, v in (agent.env or {}).items():
-        if v is None:
-            continue
-        env[str(k)] = str(v)
+    config.install(directory)
+    reserved = {"LLM_OPENAI_API_KEY", "LLM_MODELS_CONFIG_PATH", "LLM_DEFAULT_MODEL", "MCP_CONFIG_PATH"}
+    env = {
+        str(k): str(v) for k, v in (agent.env or {}).items()
+        if v is not None and str(k).upper() not in reserved
+    }
     env.update({
         "AGENT_WORKSPACE": "/workspace",
-        "LLM_MODELS_CONFIG_PATH": "/workspace/models.yaml",
+        "LLM_MODELS_CONFIG_PATH": "/run/dios/models.yaml",
+        "LLM_DEFAULT_MODEL": config.model,
+        "MCP_CONFIG_PATH": "/run/dios/mcp_servers.json",
         "DIOS_API": os.environ.get("DIOS_API_INTERNAL", "http://backend:8000"),
     })
-
-    result = await db.execute(select(LLMModel))
-    llms = result.scalars().all()
-    models = {}
-    for llm in llms:
-        models[llm.model] = {
-            "provider": llm.provider or "openai",
-            "model": llm.model,
-            "base_url": llm.base_url,
-            **({"api_key": llm.api_key} if llm.api_key else {}),
-        }
-    (workspace / "models.yaml").write_text(yaml.dump({"models": models}, allow_unicode=True))
-
     if agent.system_prompt:
         env["AGENT_SYSTEM_PROMPT"] = agent.system_prompt
-
-    mcp_ids = agent.mcp_server_ids or []
-    if mcp_ids:
-        mcp_result = await db.execute(select(McpServer).where(McpServer.id.in_(mcp_ids)))
-        mcp_servers = list(mcp_result.scalars().all())
-        if mcp_servers:
-            from app.services.mcp_config import servers_to_mcp_config
-
-            mcp_cfg = servers_to_mcp_config(mcp_servers)
-            mcp_path = workspace / "mcp_servers.json"
-            mcp_path.write_text(json.dumps(mcp_cfg, ensure_ascii=False, indent=2))
-            env["MCP_CONFIG_PATH"] = "/workspace/mcp_servers.json"
 
     # 确保共享目录存在：供 service/task 容器通过子挂载访问
     (settings.workspace_root / "skills").mkdir(parents=True, exist_ok=True)
@@ -79,16 +51,16 @@ async def _health_check(url: str, retries: int = 20, interval: float = 1.0) -> b
     return False
 
 
-async def ensure_running(agent_id: str, db: AsyncSession, *, call_id=None) -> str:
+async def ensure_running(agent_id: str, db: AsyncSession, *, call_id=None, config=None) -> str:
     from app.services.managed_admission import gate, validate_call
     if call_id:
         await validate_call(db, call_id, agent_id)
-        return await _ensure_running(agent_id, db)
+        return await _ensure_running(agent_id, db, call_id, config)
     async with gate(db):
-        return await _ensure_running(agent_id, db)
+        return await _ensure_running(agent_id, db, call_id, config)
 
 
-async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
+async def _ensure_running(agent_id: str, db: AsyncSession, call_id, config) -> str:
     runtime_handle = managed_runtime.handle("service", agent_id)
     async with managed_runtime.exclusive(runtime_handle):
         runtime = await db.get(AgentRuntime, agent_id)
@@ -99,9 +71,24 @@ async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
             raise ValueError("Agent workspace is required")
         adapter = managed_runtime.managed_adapter()
         current = await adapter.observe(runtime_handle)
+        if current.alive and current.state != "running":
+            raise RuntimeErrorCode("RUNTIME_NOT_READY")
+        config = config or await service_runtime_config.capture(db, agent)
+        directory = service_runtime_config.config_dir(runtime_handle, Path(agent.workspace_path))
+        if current.alive and not config.matches(directory, current.process_instance):
+            # A previous call may still be streaming through the shared container.
+            busy = await db.scalar(select(ManagedServiceCall.id).where(
+                ManagedServiceCall.scope == settings.runtime_scope,
+                ManagedServiceCall.agent_id == agent_id,
+                ManagedServiceCall.state == "active",
+                ManagedServiceCall.id != call_id,
+            ).limit(1))
+            if busy:
+                raise RuntimeErrorCode("SERVICE_CONFIG_CHANGE_BUSY")
+            current = await adapter.stop(runtime_handle, grace_seconds=10)
+            if current.alive or current.state not in {"absent", "exited", "dead"}:
+                raise RuntimeErrorCode("RUNTIME_STOP_UNCONFIRMED")
         if current.alive:
-            if current.state != "running":
-                raise RuntimeErrorCode("RUNTIME_NOT_READY")
             url = await adapter.endpoint(runtime_handle, 8000)
         else:
             if current.state not in {"absent", "exited", "dead"}:
@@ -109,7 +96,16 @@ async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
             if current.state != "absent":
                 await managed_runtime.retain_logs(runtime_handle, Path(agent.workspace_path), current.process_instance)
                 await adapter.remove(runtime_handle)
-            env = await _sync_agent_workspace(agent, db)
+            # Upgrades can remove the runtime row before the first new launch.
+            # Only the default per-Agent workspace has reserved generated filenames.
+            workspace = Path(agent.workspace_path)
+            if not directory.exists():
+                for name in ("models.yaml", "mcp_servers.json"):
+                    if workspace.resolve() == settings.workspace_root.resolve() / agent.id:
+                        managed_files.remove_file(workspace, name)
+                    elif (workspace / name).exists():
+                        raise RuntimeErrorCode("SERVICE_LEGACY_CONFIG_REQUIRES_CLEANUP")
+            env = _sync_agent_workspace(agent, config, directory)
             # Persist intent before starting; an uncertain start remains inspectable.
             if runtime is None:
                 runtime = AgentRuntime(agent_id=agent_id, container_id=runtime_handle, url="", status="starting")
@@ -117,8 +113,13 @@ async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
             else:
                 runtime.status = "starting"
             await db.commit()
-            current = await adapter.start(runtime_handle, managed_runtime.launch_spec("service", Path(agent.workspace_path), env))
+            spec = managed_runtime.launch_spec(
+                "service", Path(agent.workspace_path), env, agent=agent
+            )
+            current = await adapter.start(runtime_handle, spec)
             url = await adapter.endpoint(runtime_handle, 8000)
+            if current.process_instance:
+                (directory / "process").write_text(current.process_instance, encoding="utf-8")
         if runtime is None:
             runtime = AgentRuntime(agent_id=agent_id, container_id=runtime_handle, url=url, status="starting")
             db.add(runtime)
@@ -152,5 +153,7 @@ async def stop_agent(agent_id: str, db: AsyncSession) -> None:
         if observed.state != "absent" and agent and agent.workspace_path:
             await managed_runtime.retain_logs(runtime_handle, Path(agent.workspace_path), observed.process_instance)
         await adapter.remove(runtime_handle)
+        if agent and agent.workspace_path:
+            service_runtime_config.clear(service_runtime_config.config_dir(runtime_handle, Path(agent.workspace_path)))
         await db.delete(runtime)
         await db.commit()
