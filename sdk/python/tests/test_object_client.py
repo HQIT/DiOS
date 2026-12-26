@@ -69,3 +69,19 @@ class ObjectClientTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             worker.join(3)
+
+    def test_publication_receipt_and_conditional_delete_have_distinct_keys(self):
+        from unittest.mock import patch
+
+        client = TaskClient("http://127.0.0.1:8000", "test-token")
+        with patch.object(client, "_request") as request:
+            client.file_publication(idempotency_key="upload")
+            request.assert_called_once_with(
+                "/objects/files/publication", method="POST", body={"idempotency_key": "upload"}
+            )
+            body = dict(publisher_id="a", publication_key="upload", external_references_clear=True,
+                        expected_revision=3, idempotency_key="cleanup", reason="unregistered")
+            client.delete_file_publication("file id", version=2, **body)
+            request.assert_called_with(
+                "/objects/files/file%20id/versions/2/delete-publication", method="POST", body=body
+            )

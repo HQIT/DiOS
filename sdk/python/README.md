@@ -106,6 +106,14 @@ Authorization is exact-version; original task access still applies to artifacts.
 Follow `next_after` even when a filtered version page is empty.
 See [object access and revocation](../../docs/design/object-access-38.md).
 
+The original scoped publisher can call `file_publication(idempotency_key=...)`
+to reconcile an interrupted registration. Check the exact version, digest,
+size and publisher. An empty `blockers` list describes the current DiOS snapshot.
+After fencing external writers and confirming no external references, an
+operator can use `delete_file_publication` with the publisher ID, original
+publication key, lifecycle revision and a separate deletion key. The server
+rechecks registered references before writing a tombstone.
+
 SDK 0.1.14 adds operator-only `object_lifecycle`, `retain_object` and
 `delete_object`. Retention and deletion use optimistic revisions and stable
 idempotency keys. Deletion blocks reads and preserves a tombstone; the offline
