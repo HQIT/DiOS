@@ -17,11 +17,13 @@ from .schema import artifacts, attempts, events, projections
 from .monitor_schema import loops
 from .monitor import SERVICES, classify
 from .tool_schema import evidence, invocations
+from .usage import TOKEN_FIELDS, view as usage_view
 from .work_auth_schema import decisions, grants, work
 
 MAX_BYTES = 512 * 1024
 LIMITS = {
     "attempts": 20,
+    "usage": 40,
     "events": 100,
     "work": 1,
     "grants": 20,
@@ -182,13 +184,20 @@ async def build(
         .where(attempts.c.run_id == run["id"])
         .order_by(attempts.c.epoch.desc()),
     )
+    sessions = {
+        r["id"]: r["session_id"] for r in records
+        if r["session_id"] and await allowed("session", r["id"])
+    }
+
+    def session_ref(attempt_id, session_id):
+        if session_id and sessions.get(attempt_id) == session_id:
+            return redact.ref("session", session_id)
+        return None
+
     data["attempts"] = [
         {
             "attempt": redact.ref("attempt", r["id"]),
-            "session": redact.ref("session", r["session_id"])
-            if r["session_id"]
-            and await allowed("session", r.get("attempt_id", r.get("id")))
-            else None,
+            "session": session_ref(r["id"], r["session_id"]),
             "worker": redact.ref("worker", r["worker_id"]),
             "worker_instance": redact.ref("worker_instance", r["worker_instance"]),
             "state": state(r["state"]),
@@ -214,8 +223,7 @@ async def build(
                 and r["pid"]
                 and r["process_instance"]
                 and r["runtime_state"] != "paused"
-                and r["session_id"]
-                and await allowed("session", r["id"])
+                and r["id"] in sessions
             ),
             "seconds_since_output": max(0, now - r["last_output_at"])
             if r["last_output_at"] is not None
@@ -236,6 +244,30 @@ async def build(
             },
         }
         for r in records
+    ]
+    usage = await usage_view(c, scope, run["id"])
+    limit = LIMITS["usage"]
+    coverage["usage"] = {
+        "included": True,
+        "limit": limit,
+        "has_more": usage["at_limit"] or len(usage["items"]) > limit,
+        "size_trimmed": False,
+    }
+    data["usage"] = [
+        {
+            "attempt": redact.ref("attempt", item["attempt_id"]),
+            "session": session_ref(item["attempt_id"], item["session_id"]),
+            "kind": item["kind"],
+            "sequence": item["sequence"],
+            "recorded_at": number(item["recorded_at"]),
+            "evidence_level": "agent_reported" if item["quality"] == "reported" else "unknown",
+            "aggregation": "not_additive",
+            "values": {
+                k: number(v) for k, v in item["values"].items()
+                if k in TOKEN_FIELDS or k in ("used", "size")
+            },
+        }
+        for item in usage["items"][:limit]
     ]
     records = await rows(
         "events",
@@ -331,10 +363,7 @@ async def build(
         {
             "attempt": redact.ref("attempt", r["attempt_id"]),
             "work": redact.ref("work", r["authorization_id"]),
-            "session": redact.ref("session", r["session_id"])
-            if r["session_id"]
-            and await allowed("session", r.get("attempt_id", r.get("id")))
-            else None,
+            "session": session_ref(r["attempt_id"], r["session_id"]),
             "state": state(r["state"]),
             **{
                 k: number(r[k])
@@ -541,6 +570,7 @@ async def build(
         coverage[name]["visible_before_byte_limit"] = len(data[name])
         coverage[name]["evidence_level"] = "platform_recorded"
     coverage["attempts"]["evidence_level"] = "per_record"
+    coverage["usage"]["evidence_level"] = "per_record"
     payload = encode(data)
     while len(payload) > MAX_BYTES - 32768:
         largest = max(LIMITS, key=lambda k: len(encode(data[k])))

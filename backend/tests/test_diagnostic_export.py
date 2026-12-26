@@ -88,6 +88,36 @@ class ExportScenarios:
             data["observability"]["agent_internal_activity"], "not_observed"
         )
 
+    async def test_usage_and_grants_share_only_visible_attempt_sessions(self):
+        from test_runtime_usage import frame
+
+        self.assertEqual(unpack(await self.bundle())[0]["usage"], [])
+        frames = [dict(type="session", session_id="session-one")]
+        frames.extend(dict(frame(seq=n), session_id="session-one") for n in (1, 2))
+        await self.artifact(b"".join(json.dumps(x).encode() + b"\n" for x in frames))
+        data, manifest = unpack(await self.bundle())
+        item, = data["usage"]
+        self.assertEqual(item["sequence"], 2)
+        self.assertEqual(item["attempt"], data["attempts"][0]["attempt"])
+        self.assertTrue(item["session"])
+        self.assertEqual(item["session"], data["grants"][0]["session"])
+        self.assertEqual(item["values"], {"used": 10, "size": 20000})
+        self.assertEqual(item["evidence_level"], "agent_reported")
+        self.assertEqual(manifest["coverage"]["usage"]["exported_records"], 1)
+
+        async def deny_session(kind, identity):
+            return kind != "session"
+
+        hidden, _ = unpack(await self.bundle(object_allowed=deny_session))
+        for section in ("attempts", "grants", "usage"):
+            self.assertIsNone(hidden[section][0]["session"])
+        async with self.f.db.transaction(self.f.scope) as c:
+            await c.execute(attempts.update().where(attempts.c.id == self.f.attempt["id"])
+                            .values(session_id="changed"))
+        changed, _ = unpack(await self.bundle())
+        self.assertIsNone(changed["grants"][0]["session"])
+        self.assertIsNone(changed["usage"][0]["session"])
+
     async def test_bounds_and_byte_truncation_are_explicit(self):
         for n in range(5):
             await self.artifact(str(n).encode())
