@@ -9,15 +9,19 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.objects import Objects, public, reference
-from app.runtime.object_access import ObjectPolicies
+from app.runtime.file_publication import inspect_publication, publication_binding
+from app.runtime.object_access import ObjectPolicies, subject
 from app.services.object_access import ObjectReader
 from app.runtime.object_lifetime import ObjectLifetime
 
 
-class FileVersion(BaseModel):
+class PublicationKey(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    content_base64: str = Field(max_length=1398104)
     idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+class FileVersion(PublicationKey):
+    content_base64: str = Field(max_length=1398104)
     object_id: str | None = None
     expected_version: int = Field(default=0, ge=0)
     media_type: str = "application/octet-stream"
@@ -57,6 +61,24 @@ class ObjectDelete(BaseModel):
     expected_revision: int = Field(ge=0)
     idempotency_key: str = Field(min_length=1, max_length=160)
     reason: str = Field(min_length=1, max_length=160)
+
+
+class PublicationDelete(ObjectDelete):
+    expected_revision: int = Field(ge=0, strict=True)
+    publisher_id: str = Field(min_length=1, max_length=160)
+    publication_key: str = Field(min_length=1, max_length=160)
+    external_references_clear: bool = Field(strict=True)
+
+
+async def publisher_access(s, size):
+    if s.principal is None:
+        raise RuntimeErrorCode("AUTH_OBJECT_PUBLISH_DENIED")
+    if hasattr(s, "publication_recheck"):
+        await s.publication_recheck()
+    row = await asyncio.to_thread(s.access_row)
+    if size > row.get("object_publication", {}).get("max_bytes", -1):
+        raise RuntimeErrorCode("AUTH_OBJECT_PUBLISH_DENIED")
+    return row
 
 
 def operator_only(service):
@@ -106,6 +128,46 @@ def register(router, service):
             reason=body.reason,
         )
 
+    @router.post("/objects/files/publication")
+    async def file_publication(body: PublicationKey, s=dependency):
+        await publisher_access(s, 0)
+        async with s.db.read(s.scope) as c:
+            result = await inspect_publication(
+                c, ObjectLifetime(s.db, s.scope), subject(s.principal), body.idempotency_key
+            )
+        await publisher_access(s, result["descriptor"]["size"])
+        await ObjectReader(s).authorize(result)
+        return result
+
+    @router.post("/objects/files/{object_id}/versions/{version}/delete-publication")
+    async def delete_file_publication(object_id: str, version: int, body: PublicationDelete, s=dependency):
+        operator_only(s)
+        if not body.external_references_clear:
+            raise RuntimeErrorCode("PUBLICATION_REFERENCES_UNCONFIRMED")
+        provider = await asyncio.to_thread(s.identity_provider)
+        if provider is None:
+            raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
+        document = await asyncio.to_thread(provider.document)
+        row = document["principals"].get(body.publisher_id)
+        if not row or row["scope"] != s.scope or not row.get("object_publication"):
+            raise RuntimeErrorCode("AUTH_OBJECT_PUBLISH_DENIED")
+        binding = provider.binding(document, body.publisher_id, row)
+        async def recheck(size):
+            current = await asyncio.to_thread(s.identity_provider)
+            if current is None:
+                raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
+            active = await asyncio.to_thread(current.current, binding)
+            if size > active.get("object_publication", {}).get("max_bytes", -1):
+                raise RuntimeErrorCode("AUTH_OBJECT_PUBLISH_DENIED")
+
+        await recheck(0)
+        return await ObjectLifetime(s.db, s.scope).change(
+            reference("file", object_id, version),
+            expected_revision=body.expected_revision, key=body.idempotency_key,
+            actor="operator:runtime-api", delete=True, reason=body.reason,
+            publication=(subject(binding), body.publication_key), authorize=recheck,
+        )
+
     @router.post("/objects/files")
     async def publish_file(body: FileVersion, s=dependency):
         try:
@@ -116,18 +178,11 @@ def register(router, service):
             raise RuntimeErrorCode("INVALID_FILE_SIZE")
         grant=None; recheck=None; actor='operator:runtime-api'; key=body.idempotency_key
         if s.principal is not None:
-            from app.runtime.object_access import subject
-            from app.runtime.store import digest
             async def recheck():
-                if hasattr(s,"publication_recheck"):await s.publication_recheck()
-                row=await asyncio.to_thread(s.access_row)
-                if len(data)>row.get('object_publication',{}).get('max_bytes',0) or not row.get('object_publication'):
-                    raise RuntimeErrorCode('AUTH_OBJECT_PUBLISH_DENIED')
-            await recheck()
-            identity=subject(s.principal)
-            actor='publisher:'+digest(identity)
-            key='publish:'+digest([identity,body.idempotency_key])
-            row=await asyncio.to_thread(s.access_row)
+                return await publisher_access(s, len(data))
+            row = await recheck()
+            identity = subject(s.principal)
+            actor, key = publication_binding(identity, body.idempotency_key)
             grant={'principal':identity,'actions':['object.download','object.read'],'expires_at':row['expires_at']}
             if body.object_id is not None:
                 old=await ObjectReader(s).get(reference('file',body.object_id,body.expected_version))

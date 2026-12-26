@@ -126,6 +126,8 @@ class ObjectLifetime:
         expires_at=None,
         delete=False,
         reason="operator",
+        publication=None,
+        authorize=None,
     ):
         validate_ref(ref)
         identifier(key)
@@ -149,6 +151,10 @@ class ObjectLifetime:
             "delete": delete,
             "reason": reason,
         }
+        if publication is not None:
+            if not delete or ref["kind"] != "file" or authorize is None:
+                raise RuntimeErrorCode("INVALID_FILE_PUBLICATION")
+            body["publication"] = publication
         hashed = digest(body)
         async with self.db.transaction(self.scope) as c:
             await require(c)
@@ -179,6 +185,20 @@ class ObjectLifetime:
             if delete:
                 if minimum > now:
                     raise RuntimeErrorCode("OBJECT_RETENTION_ACTIVE")
+                if publication is not None:
+                    from .file_publication import inspect_publication
+                    from .object_access import ObjectPolicies
+
+                    identity, publication_key = publication
+                    receipt = await inspect_publication(c, self, identity, publication_key)
+                    if receipt["ref"] != ref:
+                        raise RuntimeErrorCode("PUBLICATION_MISMATCH")
+                    await ObjectPolicies(self.db, self.scope).check(
+                        ref, identity, "object.read", connection=c
+                    )
+                    if receipt["blockers"]:
+                        raise RuntimeErrorCode("PUBLICATION_REFERENCED")
+                    await authorize(receipt["descriptor"]["size"])
                 # A running task may still publish/reconcile its session and artifacts.
                 if value["binding"]:
                     from .schema import runs
