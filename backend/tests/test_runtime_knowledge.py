@@ -1,5 +1,6 @@
 """Real object reads under source replacement, ACL changes and restore."""
 import asyncio
+import hashlib
 import time
 from unittest.mock import patch
 import unittest
@@ -152,6 +153,63 @@ class KnowledgeTests(unittest.IsolatedAsyncioTestCase):
             response = await self.search()
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()['items'], [])
+
+    async def excerpts(self, ref, data, *spans, who='a', **extra):
+        return await self.client.post('/api/os/runtime/knowledge/excerpts', headers=self.headers_for(who), json={
+            'object_ref': ref, 'snapshot_id': 'sha256:' + hashlib.sha256(data).hexdigest(),
+            'selectors': [dict(type='TextPositionSelector', start=start, end=end) for start, end in spans], **extra})
+
+    async def test_excerpts_use_exact_authorized_snapshot_and_unicode_offsets(self):
+        data = '共同 中文🙂来源'.encode()
+        ref = await self.publish('excerpt', data)
+        await self.set_policy(ref, ['a'])
+        response = await self.excerpts(ref, data, (3, 6), (5, 7))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json(), {'object_ref': ref, 'snapshot_id': 'sha256:' + hashlib.sha256(data).hexdigest(),
+                                           'excerpts': ['中文🙂', '🙂来']})
+        self.assertEqual(response.headers['cache-control'], 'no-store')
+        self.assertEqual((await self.excerpts(ref, data, (0, 1), who='b')).status_code, 404)
+        changed = await self.excerpts(ref, b'other', (0, 1))
+        self.assertEqual((changed.status_code, changed.json()['detail']), (409, 'KNOWLEDGE_VIEW_CHANGED'))
+        for spans in [(), ((0, 1),) * 21, ((-1, 1),), ((1, 1),), ((0, 9),), ((True, 2),), (('0', 1),), ((0, 1.0),)]:
+            with self.subTest(spans=spans):
+                self.assertEqual((await self.excerpts(ref, data, *spans)).status_code, 422)
+        for extra in [{'snapshot_id': 'bad'}, {'query': 'x'}, {'object_ref': dict(ref, version=True)}]:
+            with self.subTest(extra=extra):
+                self.assertEqual((await self.excerpts(ref, data, (0, 1), **extra)).status_code, 422)
+
+    async def test_excerpts_bound_total_utf8_bytes(self):
+        data = ('中' * 200000).encode()
+        ref = await self.publish('large', data)
+        await self.set_policy(ref, ['a'])
+        response = await self.excerpts(ref, data, (0, 200000), (0, 200000))
+        self.assertEqual((response.status_code, response.json()['detail']), (409, 'KNOWLEDGE_EXCERPTS_TOO_LARGE'))
+
+    async def test_excerpts_recheck_read_and_download_after_buffering(self):
+        data = b'content'
+        original = ObjectKnowledgeProvider.content
+        for remaining in ('object.read', 'object.download'):
+            with self.subTest(remaining=remaining):
+                ref = await self.publish(remaining, data)
+                await self.set_policy(ref, ['a'], key=remaining)
+
+                async def revoked(provider, reference):
+                    value = await original(provider, reference)
+                    response = await self.set_policy(ref, ['a'], revision=1, key='only:' + remaining, actions=[remaining])
+                    self.assertEqual(response.status_code, 200, response.text)
+                    return value
+
+                with patch.object(ObjectKnowledgeProvider, 'content', revoked):
+                    response = await self.excerpts(ref, data, (0, 1))
+                self.assertEqual(response.status_code, 404, response.text)
+
+    async def test_excerpts_reject_corrupt_storage(self):
+        data = b'content'
+        ref = await self.publish('corrupt', data)
+        await self.set_policy(ref, ['a'])
+        self.console.provider.path(hashlib.sha256(data).hexdigest()).write_bytes(b'altered')
+        response = await self.excerpts(ref, data, (0, 1))
+        self.assertEqual((response.status_code, response.json()['detail']), (409, 'ARTIFACT_DIGEST_MISMATCH'))
 
     async def test_concurrent_replacement_cas_and_restore_keep_source_history(self):
         ref = await self.seeded()

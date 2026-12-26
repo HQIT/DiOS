@@ -1,7 +1,9 @@
 """Business-neutral knowledge API; caller identity comes from runtime service."""
+from typing import Literal
 from fastapi import Depends
 from pydantic import BaseModel, ConfigDict, Field
 from app.runtime.database import RuntimeErrorCode
+from app.runtime.objects import validate_ref
 from app.services.knowledge_index import IndexJobs
 from app.services.knowledge_providers import knowledge_provider
 
@@ -25,6 +27,18 @@ class IndexSubmission(IndexMessage):
 class IndexCancellation(IndexMessage):
     operation_id: str = Field(min_length=1, max_length=160, pattern=r'\S')
     expected_version: int = Field(ge=1)
+
+
+class TextPosition(IndexMessage):
+    type: Literal['TextPositionSelector']
+    start: int = Field(ge=0)
+    end: int = Field(ge=1)
+
+
+class ExcerptRequest(IndexMessage):
+    object_ref: dict[str, str | int]
+    snapshot_id: str = Field(pattern=r'^sha256:[0-9a-f]{64}$')
+    selectors: list[TextPosition] = Field(min_length=1, max_length=20)
 
 
 class KnowledgeQuery(BaseModel):
@@ -80,6 +94,25 @@ def register(router, service):
     @router.post('/knowledge/search')
     async def search(body: KnowledgeQuery, s=dependency):
         return await knowledge_provider(s).search(body.query, body.limit)
+
+    @router.post('/knowledge/excerpts')
+    async def excerpts(body: ExcerptRequest, s=dependency):
+        provider = knowledge_provider(s)
+        value, text = await provider.content(validate_ref(body.object_ref))
+        if value['descriptor']['digest'] != body.snapshot_id:
+            raise RuntimeErrorCode('KNOWLEDGE_VIEW_CHANGED')
+        result, size = [], 0
+        for selector in body.selectors:
+            if not selector.start < selector.end <= len(text):
+                raise RuntimeErrorCode('INVALID_KNOWLEDGE_SELECTOR')
+            result.append(text[selector.start:selector.end])
+            size += len(result[-1].encode())
+            if size > 1024 * 1024:
+                raise RuntimeErrorCode('KNOWLEDGE_EXCERPTS_TOO_LARGE')
+        # Permissions may change after the verified stream was buffered.
+        await provider.reader.authorize(value, 'object.read')
+        await provider.reader.authorize(value, 'object.download')
+        return dict(object_ref=value['ref'], snapshot_id=body.snapshot_id, excerpts=result)
 
     @router.get('/knowledge/sources/{source_id}')
     async def source(source_id: str, s=dependency):
