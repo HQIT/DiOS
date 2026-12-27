@@ -106,7 +106,7 @@ Authorization is exact-version; original task access still applies to artifacts.
 Follow `next_after` even when a filtered version page is empty.
 See [object access and revocation](../../docs/design/object-access-38.md).
 
-The original scoped publisher can call `file_publication(idempotency_key=...)`
+With SDK 0.1.26 the original scoped publisher can call `file_publication(idempotency_key=...)`
 to reconcile an interrupted registration. Check the exact version, digest,
 size and publisher. An empty `blockers` list describes the current DiOS snapshot.
 After fencing external writers and confirming no external references, an
