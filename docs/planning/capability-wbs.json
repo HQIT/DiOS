@@ -7,13 +7,18 @@
     "wbs": "docs/planning/capability-wbs.json",
     "guide": "docs/planning/capability-wbs.md",
     "implementation_wip_limit": 1,
-    "next_work_item": "K03-1.04",
-    "next_delivery": "完成 HIL 验收准备：隔离 Profile、专用身份、场景入口、版本化证据和预演；独立人工安全评审后进入 #51 发布接受",
+    "next_work_item": "K04-2.04",
+    "next_delivery": "第一阶段验收完成。跨节点验收暂缓，待具备独立故障域、复制提交证据和维护窗口后，从 K04-2.04 接续。",
     "next_delivery_order": [
-      "K03-1.04",
-      "K03-2.03",
-      "K03-3.03",
-      "D01-1.04"
+      "K04-2.04",
+      "D01-3.03",
+      "K01-2.04",
+      "K02-2.03",
+      "D01-4.01",
+      "D01-4.02",
+      "K01-2.05",
+      "D01-3.04",
+      "D01-4.03"
     ],
     "progress_rule": "按工作项报告待实现、待验证、待评审及阻断；不按 Issue 勾选数计算产品百分比。工程验证与责任人接受分别记录。",
     "change_rule": "新增项先绑定原验收；超出原范围单列变更影响和顺序，须经用户确认，不静默扩项。拆分保留旧 ID 与父子关系，统计叶项，分母变化单列。",
@@ -40,18 +45,18 @@
     "readiness_report": "docs/planning/remaining-delivery-dependencies.md",
     "active_application_task": null,
     "progress_dimensions": {
-      "core_closed": 66,
+      "core_closed": 70,
       "core_total": 79,
       "core_remaining": {
         "physical_or_capacity": 6,
         "application_joint_verification": 0,
-        "engineering_ready_review": 3,
-        "dependent_closure_review": 4
+        "engineering_ready_review": 0,
+        "dependent_closure_review": 3
       },
       "current_delivery": {
         "total": 70,
-        "done": 66,
-        "pending_acceptance": 4
+        "done": 70,
+        "pending_acceptance": 0
       },
       "deferred_work_items": [
         "K04-2.04",
@@ -2060,7 +2065,7 @@
       "issue": 33,
       "title": "身份与凭据安全评审",
       "kind": "R",
-      "state": "review_pending",
+      "state": "done",
       "requirements": [
         "K03-1-A01",
         "K03-1-A02",
@@ -2079,7 +2084,9 @@
         "K03-1.03"
       ],
       "owner": "徐刚（产品与发布接受）；Codex 工程（验证与证据）",
-      "completion_evidence": [],
+      "completion_evidence": [
+        "docs/planning/closure-scope-20261128.md"
+      ],
       "basis": "已有 OIDC、Keycloak、OpenBao、续期及注销；企业环境/轮换/跨主机完整资格待闭环。",
       "existing_evidence": [
         "docs/design/evidence/worker-credential-renewal-20261113.json",
@@ -2094,9 +2101,9 @@
       ],
       "hil_acceptance": {
         "case_manifest": "docs/engineering/hil-acceptance-cases.json",
-        "status": "designed_not_executed",
-        "readiness": "not_ready",
-        "human_decision": null
+        "status": "accepted",
+        "readiness": "accepted",
+        "human_decision": "https://github.com/HQIT/DiOS/issues/33"
       }
     },
     {
@@ -2166,7 +2173,7 @@
       "issue": 34,
       "title": "工具治理安全评审",
       "kind": "R",
-      "state": "review_pending",
+      "state": "done",
       "requirements": [
         "K03-2-A01",
         "K03-2-A02",
@@ -2185,7 +2192,9 @@
         "K03-2.02"
       ],
       "owner": "徐刚（产品与发布接受）；Codex 工程（验证与证据）",
-      "completion_evidence": [],
+      "completion_evidence": [
+        "docs/planning/closure-scope-20261128.md"
+      ],
       "basis": "已有实际执行控制点、审批和三种 Harness 拒绝证据；完整矩阵与安全评审未闭环。",
       "existing_evidence": [
         "docs/design/evidence/approval-qualification-20261124.json",
@@ -2201,19 +2210,19 @@
         "docs/design/evidence/tool-delegation-deadline-20261128.json",
         "docs/engineering/hil-acceptance.md"
       ],
-      "review_package_status": "ready_for_designated_review",
+      "review_package_status": "accepted",
       "product_acceptance": {
         "reviewer": "徐刚",
         "date": "2026-11-27",
         "decision": "requirements_confirmed",
         "record": "docs/engineering/product-acceptance-20261127.md"
       },
-      "qualification_followup": "当前 SQLAlchemy 2.0.58/AnyIO 4.12.1 的四组工具治理契约共52项通过；独立安全评审未完成，策略等待跨租约期限的补充检查及指定责任人接受仍待完成。",
+      "qualification_followup": "工具治理 8/8，A03、A06 补验通过，基线 a3ff637",
       "hil_acceptance": {
         "case_manifest": "docs/engineering/hil-acceptance-cases.json",
-        "status": "designed_not_executed",
-        "readiness": "not_ready",
-        "human_decision": null
+        "status": "accepted",
+        "readiness": "accepted",
+        "human_decision": "https://github.com/HQIT/DiOS/issues/34"
       }
     },
     {
@@ -2383,7 +2392,7 @@
       "issue": 35,
       "title": "委派安全评审",
       "kind": "R",
-      "state": "review_pending",
+      "state": "done",
       "requirements": [
         "K03-3-A01",
         "K03-3-A02",
@@ -2399,7 +2408,9 @@
         "K03-3.02"
       ],
       "owner": "徐刚（产品与发布接受）；Codex 工程（验证与证据）",
-      "completion_evidence": [],
+      "completion_evidence": [
+        "docs/planning/closure-scope-20261128.md"
+      ],
       "basis": "已有三层委派、子任务工具通道及跨 Harness；跨来源撤销顺序和完整资格仍待闭环。",
       "existing_evidence": [
         "docs/design/evidence/delegation-policy-20261124.json",
@@ -2414,19 +2425,19 @@
         "docs/engineering/engineering-closure-20261128.md",
         "docs/engineering/hil-acceptance.md"
       ],
-      "review_package_status": "ready_for_designated_review",
+      "review_package_status": "accepted",
       "product_acceptance": {
         "reviewer": "徐刚",
         "date": "2026-11-27",
         "decision": "requirements_confirmed",
         "record": "docs/engineering/product-acceptance-20261127.md"
       },
-      "qualification_followup": "当前 SQLAlchemy 2.0.58/AnyIO 4.12.1 的四组工具治理契约共52项通过；独立安全评审未完成，策略等待跨租约期限的补充检查及指定责任人接受仍待完成。",
+      "qualification_followup": "委派与撤权 6/6，基线 51ac8c7",
       "hil_acceptance": {
         "case_manifest": "docs/engineering/hil-acceptance-cases.json",
-        "status": "designed_not_executed",
-        "readiness": "not_ready",
-        "human_decision": null
+        "status": "accepted",
+        "readiness": "accepted",
+        "human_decision": "https://github.com/HQIT/DiOS/issues/35"
       }
     },
     {
@@ -2961,7 +2972,7 @@
       "issue": 51,
       "title": "安装交付 G3 评审",
       "kind": "R",
-      "state": "review_pending",
+      "state": "done",
       "requirements": [
         "D01-1-A01",
         "D01-1-A02",
@@ -2979,7 +2990,9 @@
         "K03-2.03"
       ],
       "owner": "徐刚（产品与发布接受）；Codex 工程（验证与证据）",
-      "completion_evidence": [],
+      "completion_evidence": [
+        "docs/planning/closure-scope-20261128.md"
+      ],
       "basis": "已有开发镜像与升级演练；固定候选版本的干净安装、CI 和交付验收待闭环。",
       "existing_evidence": [
         "docs/design/evidence/managed-upgrade-20261124.json",
@@ -2991,9 +3004,9 @@
       ],
       "hil_acceptance": {
         "case_manifest": "docs/engineering/hil-acceptance-cases.json",
-        "status": "designed_not_executed",
-        "readiness": "not_ready",
-        "human_decision": null
+        "status": "accepted",
+        "readiness": "accepted",
+        "human_decision": "https://github.com/HQIT/DiOS/issues/51"
       }
     },
     {
