@@ -116,6 +116,10 @@ class ObjectKnowledgeProvider:
                 count = len((await c.execute(select(sources.c.id).where(sources.c.scope == self.scope))).all())
                 if count >= CAPABILITIES['max_sources']:
                     raise RuntimeErrorCode('KNOWLEDGE_CAPACITY_EXCEEDED')
+            if state == 'active':
+                # A conditional deletion may have committed after content() returned.
+                from app.runtime.object_lifetime import ObjectLifetime
+                await ObjectLifetime(self.db, self.scope).available(c, ref)
             row = dict(revision=revision + 1, state=state, object_ref=ref, provenance=provenance,
                        expires_at=expiry, updated_at=now)
             if current:

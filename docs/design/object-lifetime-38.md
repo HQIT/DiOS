@@ -35,7 +35,20 @@ flowchart LR
 
 显式删除必须通过操作授权、版本和可用状态校验。保留期未结束返回 `OBJECT_RETENTION_ACTIVE`，产物或会话所属 Run 未终结返回 `OBJECT_RUN_ACTIVE`。已发布文件没有 Run 绑定，`derived_from`、`part_of`、`associated_with` 关系均不阻止删除目标版本。删除被 `derived_from` 引用的来源会使派生版本变为 `source_unavailable`。需要阻止删除时，由管理者设置 `retain_until`。
 
-文件发布先写入内容，再在事务中登记版本与幂等回执。登记未提交时，内容成为未登记文件，离线回收予以保留；使用相同幂等键和相同内容重试可完成登记。远程上传账本及分块引用的内容（含未完成上传）同样不被物理回收，但不阻止对象版本的删除标记。当前没有未登记内容的盘点、认领或到期清理接口。
+文件发布先写入内容，再在事务中登记版本与幂等回执。登记未提交时，内容成为未登记文件，离线回收予以保留；使用相同幂等键和相同内容重试可完成登记。远程上传账本及分块引用的内容（含未完成上传）同样不被物理回收，但不阻止对象版本的删除标记。未提交的内容没有发布回执，继续保留。
+
+## 跨系统发布核对与条件删除
+
+上层登记中断时，原发布主体使用 `TaskClient.file_publication(idempotency_key=原发布键)` 查询。对应 `POST /api/os/runtime/objects/files/publication` 仅在请求体传入 `idempotency_key`。回执沿用发布结果的 `ref`、`descriptor`、`created_by`、`created_at` 和 `binding`，附带生命周期修订号 `lifecycle_revision` 及当前阻断项 `blockers`。查询复核发布资格、版本读取权限与生命周期，记录对象访问决策。回执缺失、无权读取或内容失效时，保留待核对状态。
+
+核对对象版本、发布主体、摘要和长度后，上层还须检查各使用方的关联及待处理请求。阻断项包括其他主体授权 `other_grant`、双向关系 `relation`、知识来源绑定 `knowledge_source` 和保留期 `retention`。结果只覆盖当前 scope 的 DiOS 登记。外部引用无法排除或仍有并发登记时，保留对象。
+
+操作员在外部登记暂停且已确认无引用时，可显式调用 `TaskClient.delete_file_publication`。对应 `POST /api/os/runtime/objects/files/{object_id}/versions/{version}/delete-publication` 要求：
+
+- `publisher_id` 为原执行主体在身份目录中的 ID，`publication_key` 为原始发布键，`external_references_clear` 必须为布尔值 `true`。
+- `expected_revision` 取回执的 `lifecycle_revision`，另传删除请求的 `idempotency_key` 和 `reason`。
+
+服务端在同一事务核对发布回执、精确版本、修订号、当前权限和阻断项，再写入墓碑。知识来源提交时复核目标仍然可用。外部无引用由操作员确认，服务端无法锁定其他系统。处置只标记该版本，保留同摘要的独立对象和存储字节，远端自动清理保持关闭。
 
 ## 管理接口
 

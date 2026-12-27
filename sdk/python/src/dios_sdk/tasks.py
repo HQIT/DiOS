@@ -161,6 +161,19 @@ class TaskClient:
         return self._request('/objects/files',method='POST',body={'content_base64':base64.b64encode(data).decode('ascii'),
             'idempotency_key':idempotency_key,'object_id':object_id,'expected_version':expected_version,'media_type':media_type})
 
+    def file_publication(self, *, idempotency_key):
+        """Read a receipt as the original publisher. Blockers are a snapshot."""
+        return self._request('/objects/files/publication', method='POST',
+                             body={'idempotency_key': idempotency_key})
+
+    def delete_file_publication(self, object_id, *, version, publisher_id, publication_key,
+                                external_references_clear, expected_revision, idempotency_key, reason):
+        """Operator-only conditional tombstone after external reference checks."""
+        return self._request('/objects/files/'+quote(object_id,safe='')+'/versions/'+str(version)+'/delete-publication',
+            method='POST', body=dict(publisher_id=publisher_id, publication_key=publication_key,
+            external_references_clear=external_references_clear, expected_revision=expected_revision,
+            idempotency_key=idempotency_key, reason=reason))
+
     def link_objects(self, source, relation, target):
         return self._request('/objects/relations',method='POST',body={'source':source,'relation':relation,'target':target})
 
