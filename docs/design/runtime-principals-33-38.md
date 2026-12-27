@@ -14,6 +14,26 @@ FilePrincipals 实现 PrincipalProvider 的 authenticate/current 契约。管理
 
 逻辑任务幂等键按 issuer、主体 ID 和原始键分区。不同主体使用同一键得到不同任务；重试和令牌轮换保留原任务。目录修订及授权变化继续遵循原有内容冲突与重新准入规则。
 
+### 在主体授权内轮换短令牌
+
+适用于 Linux 上使用本地文件令牌的服务主体。授权管理员管理主体、有效期和权限，使用方只读取自己的私有令牌文件。用户登录、Worker 身份、上游 OAuth 凭据和主体管理账户各自沿用原流程。
+
+在后端工作目录以目录所有者运行。文件使用绝对路径，令牌文件权限为 0600，所在目录仅信任所有者写入。以下示例每枚令牌最长一小时，提前十分钟登记新令牌。新旧令牌交接时，旧令牌仍按原期限失效。新令牌受主体期限限制。
+
+~~~bash
+python -m app.runtime.cli --scope "$SCOPE" identity-rotate-token \
+  --catalog "$CATALOG" --issuer "$ISSUER" --principal "$PRINCIPAL" \
+  --revision "$REVISION" --token-file "$TOKEN_FILE" --ttl 3600 --renew-before 600
+~~~
+
+命令与授权变更共用目录写锁。核对身份、授权修订及当前文件摘要后，先登记新摘要，再原子替换令牌文件。授权修订、已受理工作、委派及对象访问范围保持不变。只返回轮换结果、主体标识、修订和两类到期时间。窗口外重复调用无写入。轮换窗口须小于令牌寿命的一半，调度间隔应给失败重试留出时间。
+
+**定时运行**  将 [service](../../deploy/linux/dios-principal-rotate@.service) 的 `@BACKEND@` 和 `@PYTHON@` 分别替换为可信后端目录和解释器绝对路径，与 [timer](../../deploy/linux/dios-principal-rotate@.timer) 一起安装至目录所有者的用户单元目录。按主体建立权限 0600 的 `~/.config/dios/rotation/实例名.env`，逐行配置 SCOPE、CATALOG、ISSUER、PRINCIPAL、REVISION、TOKEN_FILE、TTL 和 RENEW_BEFORE，令牌值只保存在 TOKEN_FILE 所指的文件。执行 `systemctl --user daemon-reload` 和 `systemctl --user enable --now dios-principal-rotate@实例名.timer`。需要无人值守时确保用户服务管理器持续运行。
+
+定时器每五分钟检查一次，恢复运行后补查。模板显式允许受信运维进程用 `--replace-expired` 替换错过窗口的旧令牌，旧值仍然失效。主体或令牌停用、摘要不匹配、授权修订变化、主体过期均拒绝签发。授权变更须独立走 `identity-update`，确认新修订后再更新实例配置。发现令牌泄露立即按原撤权流程处置。资料授权单独审核。到期排查可比较服务日志中的 expires_at 与 `principal_expires_at`。
+
+参考 [RFC 6750 §5.2](https://www.rfc-editor.org/rfc/rfc6750#section-5.2) 的短期令牌建议及 [systemd.timer](https://man7.org/linux/man-pages/man5/systemd.timer.5.html) 的日历补执行语义。
+
 ## API、CLI、SDK 和 Console
 
 GET /api/os/runtime/identity 返回安全的主体引用与 API 动作，不返回令牌摘要、凭据、命令或权限文件。API 使用 Bearer 或 X-DiOS-Access-Token；CLI 使用既有凭据配置，dios task identity 查询当前身份；SDK 0.1.1 提供 TaskClient.identity()。
