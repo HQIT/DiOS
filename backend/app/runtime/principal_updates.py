@@ -1,6 +1,7 @@
 """Trusted Linux administration of versioned identity catalog entries."""
 
 import asyncio
+from contextlib import contextmanager
 import copy
 import fcntl
 import json
@@ -41,13 +42,22 @@ def stage(path, document):
     raw = (json.dumps(document, ensure_ascii=False) + "\n").encode()
     if len(raw) > 262144:
         raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
+    staged = stage_private(path, raw)
+    try:
+        FilePrincipals(staged).document()
+        return staged
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def stage_private(path, raw):
     fd, name = tempfile.mkstemp(prefix=".identity-update-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
-        FilePrincipals(name).document()
         return Path(name)
     except BaseException:
         Path(name).unlink(missing_ok=True)
@@ -63,15 +73,8 @@ def publish(staged, target):
         os.close(fd)
 
 
-async def update(store, catalog, principal, expected_revision, changes, *, authorize=None, administration=None):
-    if (
-        type(expected_revision) is not int
-        or expected_revision < 1
-        or not isinstance(changes, dict)
-        or not changes
-        or set(changes) - {"enabled", "expires_at", "tokens", "profiles", "objects"}
-    ):
-        raise RuntimeErrorCode("INVALID_PRINCIPAL_UPDATE")
+@contextmanager
+def locked_catalog(catalog):
     path = Path(catalog)
     if not path.is_absolute() or path.is_symlink():
         raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
@@ -89,12 +92,32 @@ async def update(store, catalog, principal, expected_revision, changes, *, autho
     lock = os.open(
         str(path) + ".update.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
     )
-    staged = None
     try:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeErrorCode("IDENTITY_UPDATE_BUSY") from None
+        yield path
+    finally:
+        os.close(lock)
+
+
+async def update(store, catalog, principal, expected_revision, changes, *, authorize=None, administration=None):
+    if (
+        type(expected_revision) is not int
+        or expected_revision < 1
+        or not isinstance(changes, dict)
+        or not changes
+        or set(changes) - {"enabled", "expires_at", "tokens", "profiles", "objects"}
+    ):
+        raise RuntimeErrorCode("INVALID_PRINCIPAL_UPDATE")
+    with locked_catalog(catalog) as path:
+        return await _update(store, path, principal, expected_revision, changes, authorize, administration)
+
+
+async def _update(store, path, principal, expected_revision, changes, authorize, administration):
+    staged = None
+    try:
         document = FilePrincipals(path).document()
         old = document["principals"].get(principal)
         if old is None or old["scope"] != store.scope:
@@ -244,4 +267,3 @@ async def update(store, catalog, principal, expected_revision, changes, *, autho
     finally:
         if staged is not None:
             staged.unlink(missing_ok=True)
-        os.close(lock)

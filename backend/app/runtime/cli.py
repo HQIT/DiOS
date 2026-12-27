@@ -20,6 +20,11 @@ def _run_output(run):
 
 
 async def execute(args):
+    if args.command == 'identity-rotate-token':
+        from .principal_rotation import rotate
+        return rotate(args.catalog, args.token_file, issuer=args.issuer, scope=args.scope,
+                      principal=args.principal, revision=args.revision, ttl=args.ttl,
+                      renew_before=args.renew_before, replace_expired=args.replace_expired)
     if args.command == 'package':
         from .package_lock import read_json, resolve, verify
         if args.package_command == 'lock':
@@ -609,6 +614,12 @@ def main(argv=None):
     identity_policy=commands.add_parser('identity-policy',help='trusted operator policy projection without credentials')
     identity_policy.add_argument('--catalog',required=True)
     identity_policy.add_argument('--principal',required=True)
+    rotate=commands.add_parser('identity-rotate-token',help='trusted local rotation within an existing principal grant')
+    for name in ('catalog','token-file','issuer','principal'):
+        rotate.add_argument('--'+name,required=True)
+    for name in ('revision','ttl','renew-before'):
+        rotate.add_argument('--'+name,type=int,required=True)
+    rotate.add_argument('--replace-expired',action='store_true',help='allow local reissue after a missed timer, within the same grant')
     update_identity=commands.add_parser('identity-update',help='trusted Linux catalog update; increments identity revision and fences older authority')
     update_identity.add_argument('--catalog',required=True)
     update_identity.add_argument('--principal',required=True)

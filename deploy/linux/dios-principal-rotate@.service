@@ -1,0 +1,12 @@
+[Unit]
+Description=Rotate DiOS execution credential %i within its grant
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+WorkingDirectory=@BACKEND@
+EnvironmentFile=%h/.config/dios/rotation/%i.env
+ExecStart=@PYTHON@ -m app.runtime.cli --scope ${SCOPE} identity-rotate-token \
+    --catalog ${CATALOG} --issuer ${ISSUER} --principal ${PRINCIPAL} --revision ${REVISION} \
+    --token-file ${TOKEN_FILE} --ttl ${TTL} --renew-before ${RENEW_BEFORE} --replace-expired

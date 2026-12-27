@@ -21,6 +21,6 @@ jobs:
       - name: Principal authorization, receipts and E2AG revocation
         env:
           PYTHONPATH: backend:backend/tests
-        run: python -m unittest -v test_principal_lifecycle_api test_principal_updates test_application_contracts
+        run: python -m unittest -v test_principal_lifecycle_api test_principal_updates test_principal_rotation test_application_contracts
       - name: Installed SDK HTTP contract
         run: python -m unittest discover -s sdk/python/tests -p test_sdk.py -v
