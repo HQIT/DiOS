@@ -1,0 +1,133 @@
+"""Single-node evidence barrier for the managed knowledge provider. No public activation route."""
+
+from contextlib import asynccontextmanager
+
+from app.runtime.store import digest
+
+from .knowledge_index import IndexJobs, binding, publication, require
+from .knowledge_platform import PlatformProvider
+
+
+async def _member(provider, c, source, status, principal):
+    target = status["target"]
+    obj = target["object_ref"]
+    require(obj["kind"] == "file" and status["operation_id"] == status["run_id"])
+    build = await provider.console.store._run(c, status["run_id"])
+    require(not build["revoked"] and binding(build, principal)["target"] == target)
+    event = await publication(c, status["run_id"])
+    require(
+        event
+        and event["detail"]
+        == {"state": "published", "receipt": status["receipt"], "attempt_id": status["attempt_id"]}
+    )
+    await IndexJobs(provider).guard(c, target)
+    value = await provider.reader.objects._get(c, obj)
+    policy = await provider.reader.policies.row(c, obj)
+    receipt = status["receipt"]
+    generation = (await provider.head(c, target))[2]
+    require(policy and generation and generation == receipt["generation_id"] == source["generation_id"])
+    proof = await provider.verification(c, receipt["verification_ref"])
+    require(
+        proof
+        == {
+            "target": target,
+            "digest": value["descriptor"]["digest"],
+            "complete": True,
+            "queryable": True,
+            "generation_id": generation,
+            "attempt_id": status["attempt_id"],
+            "invocation_id": receipt["invocation_id"],
+        }
+    )
+    return {
+        "digest": proof["digest"],
+        "revision": policy["revision"],
+        "current": {"target": target, "active_generation_id": generation},
+    }
+
+
+@asynccontextmanager
+async def semantic_scope(console, gate, run_id, members, *, activation=None, intent=None):
+    """Hold existing scope serialization through the synchronous semantic commit."""
+    require(console.principal and gate.store.db is console.db and gate.store.scope == console.scope)
+    provider = PlatformProvider(console)
+    await console.authorize(run_id, "run.read")
+    if activation:
+        async with console.db.read(console.scope) as c:
+            tool = (await gate._row(c, run_id, activation))["tool_id"]
+        current, reg = await gate._configuration(run_id, tool)
+    async with console.db.transaction(console.scope) as c:
+        run = await console.store._run(c, run_id)
+        console.check_access(run, "run.read")
+        require(
+            not run["revoked"]
+            and not run["cancel_requested"]
+            and run["input"]["principal"] == console.principal
+        )
+        pinned = run["input"]["payload"]["sample"]["knowledge_sources"]
+        require(members and all(source in pinned for source, _ in members))
+        verified = {}
+        for source, status in members:
+            require(
+                source["source_id"] not in verified
+                and all(
+                    status["target"][k] == source[k] for k in ("source_id", "source_revision", "object_ref")
+                )
+            )
+            verified[source["source_id"]] = await _member(provider, c, source, status, console.principal)
+        stamp = None
+        if activation:
+            call = await gate._row(c, run_id, activation)
+            args = call["arguments"]
+            require(
+                call["state"] == "succeeded"
+                and call["attempt_id"] == run["attempt_id"]
+                and reg["transport"] == "knowledge-local"
+                and reg["name"] == "search_scoped"
+                and reg["permission"]["action"] == "knowledge.search"
+                and args["read_mode"] == "indexed"
+                and all(s in args.get("sources", pinned) for s, _ in members)
+            )
+            await gate._recheck(c, call, current, reg, await console.db.now(c))
+            publish = dict(reg, permission=dict(reg["permission"], action="knowledge.semantic.activate"))
+            await gate._evaluate_policy(c, activation, call["binding"], publish, intent)
+            live, deadline = await gate._binding(
+                c,
+                run_id,
+                call["attempt_id"],
+                call["binding"]["session_id"],
+                current,
+                publish,
+                await console.db.now(c),
+            )
+            require(live == call["binding"] and min(deadline, call["expires_at"]) > await console.db.now(c))
+            stamp = {
+                "run": run_id,
+                "attempt": run["attempt_id"],
+                "invocation": call["id"],
+                "authorization": live["authorization_ref"],
+                "policy": live["policy_digest"],
+                "members": digest(verified),
+                "intent": intent,
+            }
+        yield verified, stamp
+
+
+class SemanticBarrier:
+    """Bind a configured service identity to verified work evidence."""
+
+    def __init__(self, console, gate):
+        self.console, self.gate = console, gate
+
+    def __call__(self, scope, intent):
+        identity = scope["identity"]
+        require(identity and all(self.console.principal.get(k) == v for k, v in identity.items()))
+        require(bool(intent) == bool(scope["invocation"]))
+        return semantic_scope(
+            self.console,
+            self.gate,
+            scope["run"],
+            [(source, status) for source, status, _ in scope["members"]],
+            activation=scope["invocation"],
+            intent=intent,
+        )
