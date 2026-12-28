@@ -89,7 +89,16 @@ async def semantic_scope(console, gate, run_id, members, *, activation=None, int
                 and all(s in args.get("sources", pinned) for s, _ in members)
             )
             await gate._recheck(c, call, current, reg, await console.db.now(c))
-            publish = dict(reg, permission=dict(reg["permission"], action="knowledge.semantic.activate"))
+            action = "activate"
+            if "permit" in intent:
+                permit = intent["permit"]
+                require(permit["action"] in {"approve", "decide", "share", "supervise", "revoke", "publish"})
+                if permit["action"] == "publish":
+                    require(intent["publisher"] == permit["actor"] and intent["operation"] == permit["operation"])
+                else:
+                    require(set(intent) == {"permit"})
+                    action = permit["action"]
+            publish = dict(reg, permission=dict(reg["permission"], action="knowledge.semantic." + action))
             await gate._evaluate_policy(c, activation, call["binding"], publish, intent)
             live, deadline = await gate._binding(
                 c,
@@ -123,6 +132,10 @@ class SemanticBarrier:
         identity = scope["identity"]
         require(identity and all(self.console.principal.get(k) == v for k, v in identity.items()))
         require(bool(intent) == bool(scope["invocation"]))
+        if scope.get("permit"):
+            require(intent.get("permit") == scope["permit"] and scope["permit"]["work"] == scope["work"])
+        elif intent:
+            require("permit" not in intent)
         return semantic_scope(
             self.console,
             self.gate,
