@@ -355,6 +355,15 @@ class TaskConsole:
                 if exc.code!='NOT_FOUND':raise
             else:visible.append(blob)
         blobs=visible
+        # Run access covers ledger amounts and basis, not the referenced statement.
+        from app.services.object_access import ObjectReader
+        reader=ObjectReader(self)
+        for item in consumption_budget['items']:
+            if item['evidence']:
+                try:await reader.get(item['evidence']['ref'])
+                except RuntimeErrorCode as exc:
+                    if exc.code!='NOT_FOUND':raise
+                    item['evidence']=None
         visible_attempts=[]
         for attempt in rows:
             item=dict(attempt)

@@ -146,6 +146,8 @@ class ConsumptionScenarios:
             )
         )
         self.assertEqual(result, [result[0]] * 3)
+        record = (await self.store.get(run["id"]))["consumption_budget"]["items"][0]
+        self.assertEqual(record["settlement_basis"], "operator_reconciliation")
         self.assertEqual(
             ((await self.status())["reserved"], (await self.status())["settled"]),
             (0, 1),

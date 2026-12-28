@@ -207,6 +207,7 @@ async def run_view(c, scope, run):
                 if x["actual"] is not None
                 else "reserved_unreconciled",
                 "account_revision": x["account_revision"],
+                "settlement_basis": (x["evidence"] or {}).get("basis"),
                 "evidence": x["evidence"],
             }
             for x in rows[:100]
