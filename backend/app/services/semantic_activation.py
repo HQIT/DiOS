@@ -95,6 +95,9 @@ async def semantic_scope(console, gate, run_id, members, *, activation=None, int
                 require(permit["action"] in {"approve", "decide", "share", "supervise", "revoke", "publish"})
                 if permit["action"] == "publish":
                     require(intent["publisher"] == permit["actor"] and intent["operation"] == permit["operation"])
+                    if "approval_chain" in permit or "approval_chain" in intent:
+                        chain = permit.get("approval_chain")
+                        require(isinstance(chain, str) and len(chain) == 64 and chain == intent.get("approval_chain"))
                 else:
                     require(set(intent) == {"permit"})
                     action = permit["action"]
