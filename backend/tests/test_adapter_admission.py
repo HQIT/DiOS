@@ -114,6 +114,19 @@ class ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_TRANSPORT"):
             compile_profile(raw)
 
+    def test_service_http_adapter_is_valid_metadata_but_cannot_drive_worker(self):
+        raw = frozen(harness(transport="service-http-v1"))
+        with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_TRANSPORT_UNSUPPORTED"):
+            compile_profile(raw)
+        with self.assertRaisesRegex(RuntimeErrorCode, "SERVICE_PROFILE_INVALID"):
+            compile_profile(dict(raw, bridge="service-http-v1"))
+        with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_TRANSPORT_UNSUPPORTED"):
+            frozen(harness(transport="service-http-v2"))
+        item = harness(transport="service-http-v1")
+        item["declaration"]["capabilities"].append("task-events-v1")
+        with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_CAPABILITY_UNKNOWN"):
+            frozen(item)
+
 
 class SubmissionTests(unittest.IsolatedAsyncioTestCase):
     postgres = False

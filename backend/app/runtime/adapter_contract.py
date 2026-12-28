@@ -33,9 +33,11 @@ def validate(adapter, capabilities):
     limit = adapter["max_input_bytes"]
     if limit is not None and (type(limit) is not int or limit < 1):
         fail("ADAPTER_INPUT_LIMIT_INVALID")
-    if adapter["transport"] not in ("task-files", "jsonl-v1"):
+    if adapter["transport"] not in ("task-files", "jsonl-v1", "service-http-v1"):
         fail("ADAPTER_TRANSPORT_UNSUPPORTED")
     if not set(capabilities) <= CAPABILITIES:
+        fail("ADAPTER_CAPABILITY_UNKNOWN")
+    if adapter["transport"] == "service-http-v1" and any(c.startswith(("task-", "resident-")) for c in capabilities):
         fail("ADAPTER_CAPABILITY_UNKNOWN")
     return adapter
 

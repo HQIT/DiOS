@@ -32,7 +32,9 @@ DiOS 以固定包摘要为准入对象。包内容、来源版本、许可证或
 
 ## 智能体适配器准入
 
-采用运行契约 0.2 时，将 [DiAgent 声明片段](https://github.com/HQIT/DiAgent/blob/bab7c869d5e1646cc25df1a4d498cf90563706e1/schema/adapter.schema.json)中的 `adapter` 和 `capabilities` 放入根包的 `declaration`，保留来源与许可。适配器标识、版本、Harness 版本、传输和输入上限随包摘要一起复核。声明不授予工具权限。
+采用运行契约 0.2 时，将 DiAgent 声明中的 `adapter` 和 `capabilities` 放入根包的 `declaration`，保留来源与许可。适配器标识、版本、Harness 版本、传输和输入上限随包摘要一起复核。声明不授予工具权限。
+
+Service 可选用 `service-http-v1`，仅在选用时约束文本会话。Task 无需提供 HTTP 服务。
 
 以下为冻结执行配置的增量字段，`agent` 对应锁文件中唯一声明适配器的根包，类型为 `harness`。
 
@@ -42,9 +44,14 @@ DiOS 以固定包摘要为准入对象。包内容、来源版本、许可证或
 }
 ```
 
-- 编译时要求 E2AG、版本匹配、传输与 Worker 一致，且输入上限已核定。当前受管入口支持 `jsonl-v1`。DSH 样例使用 `task-files`，可登记，按 JSONL 启动会被拒绝。
+- 编译时要求 E2AG、版本匹配、传输与 Worker 一致，且输入上限已核定。当前受管 Task 入口使用 `jsonl-v1`。
+- `task-files` 和 `service-http-v1` 均可登记，绑定 JSONL 配置时返回 `ADAPTER_TRANSPORT_UNSUPPORTED`。Service 的冻结版本使用 `bridge: service-http-v1` 和 `launch.kind: service`，固定镜像摘要与部署网络。普通 Task Worker 不接受这个启动配置。
 - 即使 `requires` 为空，根包也须具备上下文隔离、取消确认和原生工具拦截能力。额外要求由同一包满足，依赖包的能力不叠加。
 - 入队前按 Worker 对 `payload` 的 JSON 编码计算 UTF-8 字节数，并沿用现有包复核和 E2AG 授权检查。能力的真实行为由复核证据证明。
+
+发布时仅接受包来源，冻结后仅使用对应包锁和构建产物摘要。Service 须指定专用网络，不允许宿主、默认桥接或共享容器网络，也不能携带环境、普通挂载或凭据。
+
+发布不会启动实例。普通入队路径拒绝 Service 修订，即使工作域已授权或请求中包含调用绑定，也不会创建 Run 或派发请求。
 
 管理员在冻结配置中为每个 Agent 指定稳定的 `agent_ref`，沿用包名的字符规则。同一 Agent 跨版本沿用同一引用，使用相同适配器的不同 Agent 分别指定引用。首次升级已包含 `agent_adapter` 的配置时，先排空旧任务，补齐引用并重新发布。未启用适配器契约的配置沿用原准入规则。
 

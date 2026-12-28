@@ -40,10 +40,12 @@ def validate_binding(raw):
         fail("PACKAGE_SOURCE_NOT_FROZEN")
     if "package_lock" not in raw:
         return None
-    if raw.get("bridge") != "jsonl-v1":
+    if raw.get("bridge") not in ("jsonl-v1", "service-http-v1"):
         fail("PACKAGE_BRIDGE_UNSUPPORTED")
     lock = verify(raw["package_lock"])
     expected = tree_descriptor(lock)
+    if raw["bridge"] == "service-http-v1" and raw.get("packaged_mounts") != [expected]:
+        fail("PACKAGE_EXECUTION_BINDING_INVALID")
     matches = [m for m in raw.get("packaged_mounts", []) if m.get("target") == TARGET]
     if matches != [expected]:
         fail("PACKAGE_EXECUTION_BINDING_INVALID")
@@ -108,7 +110,7 @@ def prepare(raw, profile_path):
         validate_binding(raw)
         yield
         return
-    if raw.get("bridge") != "jsonl-v1":
+    if raw.get("bridge") not in ("jsonl-v1", "service-http-v1"):
         fail("PACKAGE_BRIDGE_UNSUPPORTED")
     if (
         "package_lock" in raw
