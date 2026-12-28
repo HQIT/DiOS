@@ -213,17 +213,8 @@ async def bind_input(c, scope, revision_ref, value, *, authorized):
         or value.get("secret_refs", []) != refs
     ):
         raise RuntimeErrorCode("REVISION_EXECUTION_BINDING_INVALID")
-    binding = value.get("transport_binding", {})
     if raw["bridge"] == "service-http-v1":
-        if (not isinstance(binding, dict) or binding.get("protocol") != raw["bridge"]
-                or set(binding) != {"protocol", "call_id", "request_digest"} or "payload" in value
-                or not isinstance(binding.get("call_id"), str) or not binding["call_id"]
-                or not isinstance(binding.get("request_digest"), str)
-                or not re.fullmatch(r"[0-9a-f]{64}", binding["request_digest"])
-                or not value.get("work_scope_digest")):
-            raise RuntimeErrorCode("SERVICE_CALL_BINDING_REQUIRED")
-    elif isinstance(binding, dict) and binding.get("protocol") == "service-http-v1":
-        raise RuntimeErrorCode("ADAPTER_TRANSPORT_UNSUPPORTED")
+        raise RuntimeErrorCode("SERVICE_CALL_BINDING_REQUIRED")
     if mode == "e2ag" and not authorized:
         raise RuntimeErrorCode("WORK_AUTHORIZATION_REQUIRED")
     if "package_lock" in raw:

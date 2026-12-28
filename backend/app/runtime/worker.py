@@ -6,6 +6,7 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import time
@@ -33,13 +34,17 @@ def _service_profile(raw, publishing):
             or (command is not None and (not isinstance(command, list) or not command))
             or not raw.get(package) or not raw.get("agent_adapter")
             or launch.get("kind") != "service" or not launch.get("network")
-            or launch["network"] in {"none", "host"} or raw.get("secrets")
+            or launch["network"] in {"none", "host", "bridge", "default"} or raw.get("secrets")
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", launch["network"])
+            or raw.get("governance") != {"mode": "e2ag"}
             or set(launch) - {"kind", "image", "command", "network"}
             or set(raw) - fields - {"id", "bridge", "launch", "agent_adapter", "governance", "secrets"}):
         raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
     spec = LaunchSpec(launch["image"], tuple(command) if command else None,
                       kind="service", network=launch["network"])
     spec.validate()
+    if spec.command and any("\x00" in arg for arg in spec.command):
+        raise RuntimeErrorCode("SERVICE_PROFILE_INVALID")
     return raw["id"], spec
 
 

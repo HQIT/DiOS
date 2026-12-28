@@ -122,6 +122,10 @@ class ContractTests(unittest.TestCase):
             compile_profile(dict(raw, bridge="service-http-v1"))
         with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_TRANSPORT_UNSUPPORTED"):
             frozen(harness(transport="service-http-v2"))
+        item = harness(transport="service-http-v1")
+        item["declaration"]["capabilities"].append("task-events-v1")
+        with self.assertRaisesRegex(RuntimeErrorCode, "ADAPTER_CAPABILITY_UNKNOWN"):
+            frozen(item)
 
 
 class SubmissionTests(unittest.IsolatedAsyncioTestCase):

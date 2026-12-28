@@ -37,6 +37,8 @@ def validate(adapter, capabilities):
         fail("ADAPTER_TRANSPORT_UNSUPPORTED")
     if not set(capabilities) <= CAPABILITIES:
         fail("ADAPTER_CAPABILITY_UNKNOWN")
+    if adapter["transport"] == "service-http-v1" and any(c.startswith(("task-", "resident-")) for c in capabilities):
+        fail("ADAPTER_CAPABILITY_UNKNOWN")
     return adapter
 
 
