@@ -222,6 +222,10 @@ FTS5 索引在对象授权和完整性校验之后建立，只包含当前主体
 
 [SQLite 本体属于公有领域](https://sqlite.org/copyright.html)，可随产品分发。此适配复用 Python 运行镜像的 SQLite 库，不引入独立数据库服务或客户业务模型；镜像中的其他组件仍遵守各自许可。Runtime 元数据后端与检索引擎独立选择。
 
+## 已发布索引的读取权限
+
+检索已发布代次时，按当前主体对构建配置的 `run.read` 权限核验来源。读取者无需获得构建配置的 `run.submit`。新建索引任务仍要求提交权限。受管检索继续校验执行身份、E2AG 工具权限、来源范围、原文访问权和已发布代次。撤销读取权限后，旧引用也无法用于新的检索。
+
 ## 方案依据
 
 [LangChain Indexing API](https://reference.langchain.com/python/langchain-core/indexing/api/index)以来源 ID 和记录管理器跟踪更新、删除与清理；其全量清理要求输入完整数据集。DiOS 使用显式来源替换/删除，不将查询未返回某来源解释为删除。
