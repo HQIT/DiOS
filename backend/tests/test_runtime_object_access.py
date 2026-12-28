@@ -262,6 +262,41 @@ class ObjectAccessTests(unittest.IsolatedAsyncioTestCase):
             404,
         )
 
+    async def test_settlement_basis_does_not_grant_evidence_access(self):
+        from app.runtime.consumption import Consumption
+        from app.runtime.evidence_report import capture, summarize
+        from app.runtime.objects import Objects
+
+        ledger = Consumption(self.db, "one")
+        await ledger.put("money", {"kind": "scope"}, "micro:USD", 10, 3, 0,
+                         key="budget", actor="operator", enforcement="reservation_only")
+        run = await self.submit_as("a")
+        attempt = (await self.finish())["attempts"][0]["id"]
+        path = "runs/" + run["id"]
+
+        async def item():
+            response = await self.get("a", path)
+            self.assertEqual(response.status_code, 200)
+            return response.json()["consumption_budget"]["items"][0]
+
+        self.assertIsNone((await item())["actual"])
+        ref = await self.publish(data=b"2024-12")
+        obj = await Objects(self.db, "one").get(ref)
+        proof = dict(ref=ref, digest=obj["descriptor"]["digest"], basis="provider_statement")
+        await ledger.settle("money", attempt, 0, proof, key="settle", actor="operator")
+        public = await item()
+        self.assertIsNone(public["evidence"])
+        self.assertEqual((public["actual"], public["settlement_basis"]), (0, proof["basis"]))
+        self.assertEqual((await self.get("b", path)).status_code, 404)
+        await self.set_policy(ref, ["a"])
+        self.assertEqual((await item())["evidence"], proof)
+        await self.set_policy(ref, [], 1, "revoke")
+        self.assertIsNone((await item())["evidence"])
+        report = summarize(await capture(self.db, "one"))["settlements"]
+        self.assertEqual(report["records"][0]["settlement_basis"], proof["basis"])
+        self.assertNotIn(ref["id"], str(report))
+        self.assertNotIn(proof["digest"], str(report))
+
     async def test_usage_and_grant_sessions_follow_attempt_session_acl(self):
         run = await self.submit_as("a")
         await self.finish()

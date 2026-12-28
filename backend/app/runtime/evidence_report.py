@@ -218,6 +218,7 @@ async def capture(db, scope, *, profile_id=None, limit=500):
                                         "attempt_id",
                                         "unit",
                                         "reserved",
+                                        "settlement_basis",
                                         "actual",
                                         "state",
                                     )
