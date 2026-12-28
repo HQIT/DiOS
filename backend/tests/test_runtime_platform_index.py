@@ -105,6 +105,25 @@ class PlatformTests(unittest.IsolatedAsyncioTestCase):
         await self.claim(r.json()['run_id'])
         return await self.invoke('build_index', dict(target=target), 'build')
 
+    async def test_published_generation_does_not_require_index_submission(self):
+        response = await self.build()
+        ref = dict(source_id='source', source_revision=1, object_ref=self.ref, **response)
+        owner = (await self.console.store.get(self.args[0]))['input']['principal']
+        grant = self.directory['principals']['a']['profiles']['review']
+        grant.update(actions=['run.read'], permissions=[])
+        self.save()
+        provider = PlatformProvider(self.console.for_principal(owner))
+        target = await provider.pinned(ref)
+        self.assertEqual(target['object_ref'], self.ref)
+        denied = await self.client.post(self.url+'index-jobs', headers=self.auth,
+            json=dict(target=target, idempotency_key='reader'))
+        self.assertNotEqual(denied.status_code, 200)
+        self.assertEqual(denied.json()['detail'], 'KNOWLEDGE_INDEX_UNAVAILABLE')
+        grant['actions'] = []
+        self.save()
+        with self.assertRaisesRegex(RuntimeErrorCode, 'KNOWLEDGE_INDEX_UNAVAILABLE'):
+            await provider.pinned(ref)
+
     async def test_build_and_scoped_read(self):
         response = await self.build()
         status = await self.client.get(self.url+'index-jobs/'+self.args[0], headers=self.auth)

@@ -90,7 +90,7 @@ class IndexJobs:
         self.backend: IndexBackend = getattr(provider, 'index_backend', None)
         require(self.s.principal, 'AUTH_PRINCIPAL_REQUIRED')
 
-    async def resolve(self, ref):
+    async def resolve(self, ref, *, for_search=False):
         require(self.backend, 'KNOWLEDGE_INDEX_UNAVAILABLE')
         validate_ref(ref)
         require(ref['kind'] in ('file', 'artifact'))
@@ -101,7 +101,9 @@ class IndexJobs:
         profile = target['profile_ref']
         identifier(profile['id'])
         identifier(profile['version'])
-        registered = next((r for r in await self.s._registrations() if r['view']['id'] == profile['id']), None)
+        # An already published generation needs read access, not index submission rights.
+        profiles = await self.s._registrations(action='run.read') if for_search else await self.s._registrations()
+        registered = next((r for r in profiles if r['view']['id'] == profile['id']), None)
         require(registered and registered['view']['profile_digest'] == profile['version']
                 and registered['view']['governance'] == 'e2ag' and registered['contract']['dynamic_inputs']
                 and self.s.profile_allowed(profile['id'], 'run.read'), 'KNOWLEDGE_INDEX_UNAVAILABLE')

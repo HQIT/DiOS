@@ -39,7 +39,7 @@ class PlatformProvider(ObjectKnowledgeProvider):
         matches = [r for r in rows if r['object_ref'] == ref and r['state'] == 'active'
                    and (r['expires_at'] is None or r['expires_at'] > now)]
         require(len(matches) == 1, 'KNOWLEDGE_INDEX_UNAVAILABLE')
-        view = next((r['view'] for r in await self.console._registrations()
+        view = next((r['view'] for r in await self.console._registrations(action='run.read')
                      if r['view']['id'] == settings.runtime_knowledge_index_profile), None)
         require(view, 'KNOWLEDGE_INDEX_UNAVAILABLE')
         row = matches[0]
@@ -137,7 +137,7 @@ class PlatformProvider(ObjectKnowledgeProvider):
                                                 proof['generation_id'], item['id'])
 
     async def pinned(self, ref):
-        target = await IndexJobs(self).resolve(ref['object_ref'])
+        target = await IndexJobs(self).resolve(ref['object_ref'], for_search=True)
         require(all(target[k] == ref[k] for k in ('source_id', 'source_revision')))
         async with self.db.transaction(self.scope) as c:
             await IndexJobs(self).guard(c, target)

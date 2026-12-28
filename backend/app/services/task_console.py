@@ -102,7 +102,7 @@ class TaskConsole:
             sources.append((path,raw))
         return sources
 
-    async def _registrations(self):
+    async def _registrations(self, *, action='run.submit'):
         profiles=[]
         for path,raw in await asyncio.to_thread(self._profile_sources):
             revision_ref=None;deployment_id=None;deployment_state=None
@@ -110,7 +110,7 @@ class TaskConsole:
                 if set(raw)!={'id','deployment_id','enabled'} or type(raw['enabled']) is not bool:
                     raise RuntimeErrorCode('INVALID_PROFILE_CATALOG')
                 if not raw['enabled']:continue
-                if not await asyncio.to_thread(self.profile_allowed,raw['id']):continue
+                if not await asyncio.to_thread(self.profile_allowed,raw['id'],action):continue
                 from app.runtime.deployments import row as deployment_row
                 deployment_id=raw['deployment_id']
                 async with self.db.read(self.scope) as c:
@@ -124,7 +124,7 @@ class TaskConsole:
                     raise RuntimeErrorCode('INVALID_PROFILE_CATALOG')
                 if not raw['enabled']:continue
                 # Activation is operator-owned. HTTP callers select only an admitted profile ID.
-                if not await asyncio.to_thread(self.profile_allowed,raw['id']):continue
+                if not await asyncio.to_thread(self.profile_allowed,raw['id'],action):continue
                 from app.runtime.execution_revisions import load_profile
                 revision_ref=raw['revision_ref'];expected_id=raw['id']
                 raw,loaded_id,_,_,_=await load_profile(self.db,self.scope,revision_ref)
@@ -134,7 +134,7 @@ class TaskConsole:
             display=raw.get('console',{})
             if display.get('enabled') is not True: continue
             profile_id,spec=read_profile(path,value=raw,package_revision=revision_ref is not None)
-            if not await asyncio.to_thread(self.profile_allowed,profile_id):continue
+            if not await asyncio.to_thread(self.profile_allowed,profile_id,action):continue
             if any(x['view']['id']==profile_id for x in profiles):raise RuntimeErrorCode('DUPLICATE_PROFILE_ID')
             registered=await asyncio.to_thread(registration,display)
             registered_inputs=registered['inputs']
