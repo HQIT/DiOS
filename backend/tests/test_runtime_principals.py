@@ -152,3 +152,41 @@ class PrincipalTests(unittest.IsolatedAsyncioTestCase):
         response=await self.get('a','identity');self.assertEqual(response.status_code,200)
         for value in [self.tokens['a'],'sha256','PRIVATE_EXAMPLE','test-command','permissions']:
             self.assertNotIn(value,response.text)
+
+
+def dedicated(row, purpose="operator", key="a"):
+    row.update(purpose=purpose, registration_key=key * 64, registration_request="b" * 64,
+               profiles={}, retired=[])
+
+
+class DedicatedTests(unittest.IsolatedAsyncioTestCase):
+    asyncSetUp = PrincipalTests.asyncSetUp
+    asyncTearDown = PrincipalTests.asyncTearDown
+    save = PrincipalTests.save
+
+    async def test_catalog_isolation(self):
+        rows = self.directory["principals"]
+        row = rows["b"]
+        dedicated(row)
+        provider = FilePrincipals(self.identities)
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PROVIDER_UNAVAILABLE"):
+            FilePrincipals("relative").document()
+        self.save()
+        self.assertEqual(provider.authenticate(self.tokens["a"], "one")["id"], "a")
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PRINCIPAL_REVOKED"):
+            provider.current(provider.binding(self.directory, "b", row))
+        for target, change in (
+            (row, dict(purpose="other")), (row, dict(registration_request="")),
+            (row, dict(objects={"run": ["run.read"]})), (row, dict(object_publication={"max_bytes": 1})),
+            (row, dict(principal_management={"a": ["principal.read"]})),
+            (rows["a"], dict(principal_management={"b": ["principal.read"]})),
+            (rows["a"], dict(registration_key="c" * 64)), (row, dict(profiles=rows["a"]["profiles"])),
+            (row, dict(upstream={})), (row, dict(tokens=row["tokens"] + rows["a"]["tokens"])),
+        ):
+            with patch.dict(target, change), self.assertRaises(RuntimeErrorCode):
+                self.save()
+                provider.document()
+        dedicated(rows["c"])
+        self.save()
+        with self.assertRaises(RuntimeErrorCode):
+            provider.document()

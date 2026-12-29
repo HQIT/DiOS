@@ -24,7 +24,7 @@ def projection(catalog, principal, scope):
     """Trusted administration view for external policy planners; no credentials."""
     document = FilePrincipals(catalog).document()
     row = document["principals"].get(principal)
-    if row is None or row["scope"] != scope:
+    if row is None or row["scope"] != scope or "purpose" in row:
         raise RuntimeErrorCode("AUTH_ACTION_DENIED")
     return {"issuer": document["issuer"], "scope": scope, "principal_id": principal,
             "revision": row["revision"], "enabled": row["enabled"], "profiles": row["profiles"]}
@@ -40,11 +40,11 @@ def matching(binding, issuer, principal, revision):
 
 def stage(path, document):
     raw = (json.dumps(document, ensure_ascii=False) + "\n").encode()
-    if len(raw) > 262144:
-        raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
+    FilePrincipals(path).parse(raw)
     staged = stage_private(path, raw)
     try:
-        FilePrincipals(staged).document()
+        if staged.read_bytes() != raw:
+            raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE")
         return staged
     except BaseException:
         staged.unlink(missing_ok=True)
@@ -120,7 +120,9 @@ async def _update(store, path, principal, expected_revision, changes, authorize,
     try:
         document = FilePrincipals(path).document()
         old = document["principals"].get(principal)
-        if old is None or old["scope"] != store.scope:
+        if old is None or old["scope"] != store.scope or "purpose" in old:
+            raise RuntimeErrorCode("AUTH_ACTION_DENIED")
+        if administration and "purpose" in document["principals"].get(administration["actor"], {}):
             raise RuntimeErrorCode("AUTH_ACTION_DENIED")
         replay = old["revision"] == expected_revision + 1 and all(
             old.get(k) == v for k, v in changes.items()

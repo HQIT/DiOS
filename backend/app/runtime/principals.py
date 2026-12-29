@@ -16,6 +16,35 @@ ACTIONS={'run.submit','run.read','run.cancel','run.revoke','artifact.read','tool
 SHARE_ACTIONS={'run.read','artifact.read','tool.read','tool.approve'}
 BINDING_KEYS=('issuer','audience','scope','id','subject','actor','revision')
 
+DEDICATED = {"purpose", "registration_key", "registration_request", "retired"}
+
+
+def validate_dedicated(row, keys, hashes):
+    if not DEDICATED.intersection(row):
+        return
+    if (row["purpose"] not in ("operator", "application") or len(row["tokens"]) != 1
+            or {"upstream", "source_refs", "oauth_identity", "principal_management", "object_publication"}.intersection(row)
+            or row.get("objects") or not isinstance(row["retired"], list)):
+        raise ValueError()
+    key = row["registration_key"]
+    if key in keys or not all(re.fullmatch("[0-9a-f]{64}", d) for d in (key, row["registration_request"])):
+        raise ValueError()
+    keys.add(key)
+    for digest in row["retired"]:
+        if digest in hashes or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError()
+        hashes.add(digest)
+    if row["profiles"]:
+        if row["purpose"] != "application" or len(row["profiles"]) != 1:
+            raise ValueError()
+        grant = next(iter(row["profiles"].values()))
+        if grant["actions"] or len(grant["permissions"]) != 1:
+            raise ValueError()
+        target = grant["permissions"][0]
+        if target["action"] != "service.connect" or target["resource_kind"] != "agent_service":
+            raise ValueError()
+
+
 class PrincipalProvider(Protocol):
     def authenticate(self,token:str,scope:str)->dict: ...
     def current(self,binding:dict)->dict: ...
@@ -28,7 +57,14 @@ class FilePrincipals:
         try:
             if not self.path.is_absolute() or self.path.is_symlink():raise ValueError()
             with self.path.open('rb') as f:raw=f.read(262145)
-            if len(raw)>262144:raise ValueError()
+        except (OSError, ValueError):
+            raise RuntimeErrorCode("AUTH_PROVIDER_UNAVAILABLE") from None
+        return self.parse(raw)
+
+    def parse(self, raw):
+        try:
+            if len(raw) > 262144:
+                raise ValueError()
             value=json.loads(raw)
             if set(value)-{'version','issuer','audience','principals','oauth2','oauth_sources','oauth_intake'} or not {'version','issuer','audience','principals'}<=set(value) or value['version']!=1 or value['audience']!=self.audience:raise ValueError()
             identifier(value['issuer']);rows=value['principals']
@@ -50,9 +86,10 @@ class FilePrincipals:
                 hashes.add(source['sha256']);versions.add(version)
             for source_id,source in sources.items():
                 identifier(source_id);validate_source(source)
+            registration_keys = set()
             for pid,row in rows.items():
                 identifier(pid)
-                if set(row)-{'subject','actor','scope','enabled','revision','expires_at','tokens','profiles','objects','upstream','source_refs','oauth_identity','principal_management','object_publication'}:raise ValueError()
+                if set(row)-DEDICATED-{'subject','actor','scope','enabled','revision','expires_at','tokens','profiles','objects','upstream','source_refs','oauth_identity','principal_management','object_publication'}:raise ValueError()
                 for k in ('subject','actor','scope'):identifier(row[k])
                 if type(row['enabled']) is not bool or type(row['revision']) is not int or row['revision']<1:raise ValueError()
                 if type(row['expires_at']) not in (int,float) or not math.isfinite(row['expires_at']):raise ValueError()
@@ -93,11 +130,14 @@ class FilePrincipals:
                     for permission in grant['permissions']:
                         if set(permission)!={'action','resource_kind','resource_id','resource_version','constraint_revision'}:raise ValueError()
                         for item in permission.values():identifier(item)
+                validate_dedicated(row, registration_keys, hashes)
                 management=row.get('principal_management',{})
                 if not isinstance(management,dict) or len(management)>256:raise ValueError()
                 for target,actions in management.items():
                     identifier(target)
                     if target==pid or target not in rows or rows[target]['scope']!=row['scope']:raise ValueError()
+                    if "purpose" in rows[target]:
+                        raise ValueError()
                     if not isinstance(actions,list) or not actions or len(actions)!=len(set(actions)) or not set(actions)<={'principal.read','principal.set_enabled'}:raise ValueError()
                 publication=row.get('object_publication',{})
                 if not isinstance(publication,dict) or publication and (set(publication)!={'max_bytes'} or type(publication['max_bytes']) is not int or not 1<=publication['max_bytes']<=1048576):raise ValueError()
@@ -127,6 +167,10 @@ class FilePrincipals:
             raise RuntimeErrorCode('AUTH_UNAUTHENTICATED')
         doc=self.document();hashed=hashlib.sha256(token.encode()).hexdigest();now=time.time()
         for pid,row in doc['principals'].items():
+            if "purpose" in row:
+                if hashed in row["retired"] or secrets.compare_digest(hashed, row["tokens"][0]["sha256"]):
+                    raise RuntimeErrorCode("AUTH_UNAUTHENTICATED")
+                continue
             for source in self.sources(doc,row):
                 if secrets.compare_digest(source['sha256'],hashed):
                     if row['scope']!=scope:raise RuntimeErrorCode('AUTH_UNAUTHENTICATED')
@@ -149,6 +193,8 @@ class FilePrincipals:
         try:
             row=doc['principals'][binding['id']]
             if not row['enabled'] or row['expires_at']<=time.time():raise ValueError()
+            if "purpose" in row:
+                raise ValueError()
             source=None
             if 'upstream' in row or 'source_refs' in row:
                 from .oauth_source import source_binding

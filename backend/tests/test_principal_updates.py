@@ -43,6 +43,29 @@ class PrincipalUpdateTests(fixtures.DelegationReconciliationTests):
             await asyncio.gather(*tasks,return_exceptions=True)
             await other.close()
 
+    async def test_dedicated_never_replayed_or_projected(self):
+        from app.runtime.principal_updates import locked_catalog, projection
+        from test_runtime_principals import dedicated
+        row = self.doc["principals"]["issuer"]
+        with locked_catalog(self.path), self.assertRaisesRegex(RuntimeErrorCode, "IDENTITY_UPDATE_BUSY"):
+            await update(self.store, self.path, "issuer", 1, {"enabled": False})
+        await update(self.store, self.path, "issuer", 1, {"enabled": False})
+        with self.assertRaisesRegex(RuntimeErrorCode, "VERSION_CONFLICT"):
+            await update(self.store, self.path, "issuer", 1, {"enabled": True})
+        dedicated(row)
+        row.update(revision=2, enabled=False)
+        self.save()
+        before = self.path.read_bytes()
+        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_ACTION_DENIED"):
+            projection(self.path, "issuer", "one")
+        with patch("app.runtime.principal_updates.stage_private") as stage:
+            for revision, changes in [(1, {"enabled": False}), (2, {"enabled": True}),
+                                      (2, {"tokens": []}), (2, {"profiles": {}})]:
+                with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_ACTION_DENIED"):
+                    await update(self.store, self.path, "issuer", revision, changes)
+            stage.assert_not_called()
+        self.assertEqual(self.path.read_bytes(), before)
+
     async def direct_work(self):
         binding = FilePrincipals(self.path).authenticate(self.token, "one")
         run = await self.store.submit("direct", {"principal": binding})

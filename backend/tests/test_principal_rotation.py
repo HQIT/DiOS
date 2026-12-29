@@ -35,6 +35,18 @@ class RotationTests(unittest.IsolatedAsyncioTestCase):
                     revision=1, ttl=3600, renew_before=300)
         return rotate(self.identities, self.target, **{**args, **options})
 
+    async def test_dedicated_rotation_cannot_reissue(self):
+        for purpose in ("operator", "application"):
+            fixtures.dedicated(self.row, purpose)
+            for expired in (False, True):
+                self.row["tokens"][0]["expires_at"] = self.now + (-1 if expired else 60)
+                self.save()
+                before = self.identities.read_bytes()
+                with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_ACTION_DENIED"):
+                    self.rotate(replace_expired=expired)
+                self.assertEqual(self.identities.read_bytes(), before)
+                self.assertEqual(self.target.read_text(), self.tokens["a"])
+
     async def test_cli_rotation_preserves_inflight_work_and_retires_old_secret(self):
         run = await self.submit_as("a")
         old = self.tokens["a"]
