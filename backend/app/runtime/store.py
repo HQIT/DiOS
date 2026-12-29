@@ -214,7 +214,7 @@ class RuntimeStore:
             result = await c.execute(workers.update().where(workers.c.id == worker_id, workers.c.scope == self.scope).values(draining=True))
             if result.rowcount != 1: raise RuntimeErrorCode('NOT_FOUND')
 
-    async def claim(self, worker_id, instance, lease_seconds=60, *, profile_id=None, recovery_policy=None, profile_digest=None, revision_ref=None, child_capacity=None):
+    async def claim(self, worker_id, instance, lease_seconds=60, *, profile_id=None, recovery_policy=None, profile_digest=None, revision_ref=None, child_capacity=None, inline_run_id=None):
         from .child_capacity import validate as validate_child_capacity
         validate_child_capacity(child_capacity)
         if not 1 <= lease_seconds <= 60: raise RuntimeErrorCode('INVALID_LEASE')
@@ -240,6 +240,12 @@ class RuntimeStore:
             if not await ready(c,self,recovery_policy,profile_id,now):return None
             query = select(runs).where(runs.c.scope == self.scope, runs.c.state == 'queued',
                 runs.c.revoked == False, runs.c.cancel_requested == False)
+            # A trusted in-process submission belongs to its submitting handler only.
+            inline = runs.c.input['transport_binding']['inline'].as_boolean()
+            if inline_run_id is None:
+                query = query.where(inline.is_not(True))
+            else:
+                query = query.where(inline.is_(True), runs.c.id == inline_run_id)
             if profile_id is not None:
                 identifier(profile_id)
                 query = query.where(runs.c.input['runtime_profile'].as_string() == profile_id)
@@ -334,7 +340,10 @@ class RuntimeStore:
             if sequence == a['last_sequence']:
                 if digest(report) != a['report_digest']: raise RuntimeErrorCode('REPORT_CONFLICT')
                 return False
-            if phase != a['state'] and phase not in PHASES[a['state']]: raise RuntimeErrorCode('INVALID_TRANSITION')
+            inline_result = (a['state'] == 'preparing' and phase == 'validating'
+                             and (run['input'].get('transport_binding') or {}).get('inline') is True)
+            if not inline_result and phase != a['state'] and phase not in PHASES[a['state']]:
+                raise RuntimeErrorCode('INVALID_TRANSITION')
             changes = dict(state=phase, last_sequence=sequence, report_digest=digest(report))
             if session_id:
                 identifier(session_id)
@@ -665,6 +674,8 @@ class RuntimeStore:
             observation = a['remote'].get('runtime', {})
             if run['input'].get('agent_ref') or a['remote'].get('launch'):
                 _require_runtime_exit(a)
+            elif (run['input'].get('transport_binding') or {}).get('inline') is True:
+                if a['process_id'] or a['process_instance']: raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
             elif observation.get('alive') is not False or observation.get('state') not in {'exited','dead'}:
                 raise RuntimeErrorCode('PROCESS_EXIT_NOT_CONFIRMED')
             if run['cancel_requested']: raise RuntimeErrorCode('AUTH_REVOKED')

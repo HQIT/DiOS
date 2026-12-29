@@ -57,6 +57,22 @@ class CapacityScenarios:
             name, selector or {"kind": "scope"}, maximum, revision
         )
 
+    async def test_inline_claim_is_reserved_and_obeys_capacity(self):
+        worker = await self.worker()
+        await self.limit()
+        reserved = await self.submit(transport_binding={"inline": True})
+        ordinary = await self.submit()
+        self.assertIsNone(await self.store.claim(*worker, inline_run_id=ordinary["id"]))
+        first = await self.store.claim(*worker)
+        self.assertEqual(first["run_id"], ordinary["id"])
+        self.assertIsNone(await self.store.claim(*worker, inline_run_id=reserved["id"]))
+        await self.store.reject_unlaunched(
+            (ordinary["id"], first["id"], *worker, first["epoch"]), "PREFLIGHT_FAILED"
+        )
+        self.assertIsNone(await self.store.claim(*worker))
+        second = await self.store.claim(*worker, inline_run_id=reserved["id"])
+        self.assertEqual(second["run_id"], reserved["id"])
+
     async def test_independent_database_connections_cannot_oversubscribe(self):
         await self.limit(3)
         for _ in range(12):
