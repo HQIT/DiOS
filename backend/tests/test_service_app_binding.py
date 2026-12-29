@@ -211,7 +211,23 @@ class ServiceBindingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_ACTION_DENIED"):
             await self.connect()
 
-    async def test_unknown_app_token_never_reaches_oauth_intake(self):
+    async def test_dedicated_cannot_use_legacy_connection(self):
+        row = self.directory["principals"]["c"]
+        self.row.update(profiles=self.grants)
+        for purpose in ("application", "operator"):
+            fixtures.dedicated(row, purpose)
+            if purpose == "application":
+                row.update(profiles=self.grants)
+            self.save()
+            self.assertEqual((await self.connect())["application_id"], "a")
+            with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_UNAUTHENTICATED"):
+                await self.connect(caller="c")
+            row.update(profiles=dict(self.grants, other=self.grants["front"]))
+            self.save()
+            with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PROVIDER_UNAVAILABLE"):
+                await self.connect()
+
+    def intake_fixture(self):
         source = SourceFixture()
         source.configure(self.root)
         store = {"address": "https://store.example", "token_file": str(self.root / "reader")}
@@ -220,6 +236,36 @@ class ServiceBindingTests(unittest.IsolatedAsyncioTestCase):
             writer=dict(store, token_file=str(self.root / "writer")), mount="sources",
             prefix="admission", timeout_seconds=2, max_source_ttl_seconds=3600,
         )
+        return source
+
+    async def test_dedicated_digest_never_forwarded_or_reassigned(self):
+        from app.runtime.principals import FilePrincipals
+        source = self.intake_fixture()
+        provider = FilePrincipals(self.identities)
+        reserved = self.row["tokens"][0]
+        fixtures.dedicated(self.row)
+        ordinary = self.directory["principals"]["b"]
+        ref = dict(source.reference, sha256=reserved["sha256"])
+        with patch("app.runtime.source_intake.SourceIntake.authenticate") as intake:
+            for state in ({}, {"enabled": False}, {"tokens": [dict(reserved, enabled=False)]},
+                          {"tokens": [dict(reserved, sha256="d"*64)], "retired": [ref["sha256"]]}):
+                with patch.dict(self.row, state):
+                    self.save()
+                    with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_UNAUTHENTICATED"):
+                        provider.authenticate(self.tokens["a"], "one")
+                    with patch("app.runtime.principal_updates.stage_private") as stage:
+                        with self.assertRaisesRegex(RuntimeErrorCode, "AUTH_PROVIDER_UNAVAILABLE"):
+                            await update(self.console.store, self.identities, "b", 1, {"tokens": [reserved]})
+                        stage.assert_not_called()
+                    for target, changes in [(ordinary, dict(tokens=[reserved])), (ordinary, dict(upstream=ref)),
+                                            (self.directory, dict(oauth_sources={"one": ref}))]:
+                        with patch.dict(target, changes), self.assertRaises(RuntimeErrorCode):
+                            self.save()
+                            provider.document()
+            intake.assert_not_called()
+
+    async def test_unknown_app_token_never_reaches_oauth_intake(self):
+        source = self.intake_fixture()
         self.row["profiles"] = self.grants
         self.save()
         await self.connect()

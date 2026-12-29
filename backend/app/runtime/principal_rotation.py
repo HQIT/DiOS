@@ -37,7 +37,7 @@ def rotate(catalog, token_file, *, issuer, scope, principal, revision, ttl, rene
         now = time.time()
         if (document["issuer"] != issuer or not row or row["scope"] != scope
                 or not row["enabled"] or row["expires_at"] <= now or row.get("principal_management")
-                or provider.sources(document, row)):
+                or "purpose" in row or provider.sources(document, row)):
             raise RuntimeErrorCode("AUTH_ACTION_DENIED")
         if row["revision"] != revision:
             raise RuntimeErrorCode("VERSION_CONFLICT")

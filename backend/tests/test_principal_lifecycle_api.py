@@ -42,6 +42,20 @@ class PrincipalLifecycleTests(unittest.IsolatedAsyncioTestCase):
         await self.put(expected=403)
         self.assertEqual(self.directory['principals']['a']['revision'],1)
 
+    async def test_dedicated_cannot_manage_or_be_managed(self):
+        await self.put()
+        for purpose in ("application", "operator"):
+            fixtures.dedicated(self.directory["principals"]["c"], purpose)
+            self.save()
+            before = self.identities.read_bytes()
+            await self.put(target="c", expected=403)
+            await self.put(caller="c", expected=401)
+            for caller, target, status in [("c", "a", 401), ("b", "c", 403)]:
+                result = await self.client.get("/api/os/runtime/principals/" + target,
+                                               headers=self.headers_for(caller))
+                self.assertEqual(result.status_code, status)
+            self.assertEqual(self.identities.read_bytes(), before)
+
     async def test_receipt_retry_restart_and_later_revision_conflict(self):
         original=copy.deepcopy(self.directory['principals']['a'])
         first=await self.put();self.assertEqual(first['revision'],2)
