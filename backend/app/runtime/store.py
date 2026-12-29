@@ -115,7 +115,7 @@ class RuntimeStore:
                 raise RuntimeErrorCode('IDEMPOTENCY_CONFLICT')
             return dict(existing)
 
-    async def submit(self, key, value, *, authorization=None, submission_digest=None, admission_guard=None, parent_binding=None, revision_ref=None, deployment_id=None, deployment_rollout_id=None):
+    async def submit(self, key, value, *, authorization=None, submission_digest=None, admission_guard=None, service_call=None, parent_binding=None, revision_ref=None, deployment_id=None, deployment_rollout_id=None):
         identifier(key)
         if not isinstance(value, dict): raise RuntimeErrorCode("INVALID_ARGUMENT")
         if {'revision_ref','revision_digest','package_admissions','agent_ref','work_scope_digest'}.intersection(value):raise RuntimeErrorCode('REVISION_BINDING_SERVER_OWNED')
@@ -154,10 +154,13 @@ class RuntimeStore:
         async with self.db.transaction(self.scope) as c:
             if revision_ref is not None:
                 from .execution_revisions import bind_input
-                value=await bind_input(c,self.scope,revision_ref,value,authorized=authorization is not None)
+                value=await bind_input(c,self.scope,revision_ref,value,authorized=authorization is not None,
+                    service_call=service_call.id if service_call and admission_guard and key == "service:"+service_call.id else None)
                 bounded(value)
             hashed = digest(value)
             existing = (await c.execute(select(runs).where(runs.c.scope == self.scope, runs.c.idempotency_key == key))).mappings().first()
+            if service_call and not existing and service_call.confirmed:
+                raise RuntimeErrorCode('IDEMPOTENCY_CONFLICT')
             if existing:
                 same_receipt = (submission_digest is not None
                     and existing['input'].get('submission_digest') == submission_digest
@@ -168,6 +171,8 @@ class RuntimeStore:
                     and existing['input_digest'] == digest({k:v for k,v in value.items() if k!='submission_digest'}))
                 if existing['input_digest'] != hashed and not same_receipt and not legacy_exact:
                     raise RuntimeErrorCode('IDEMPOTENCY_CONFLICT')
+                if service_call is not None:
+                    await admission_guard(c, existing)
                 return dict(existing)
             if not await admission(c, self.scope): raise RuntimeErrorCode('RUNTIME_DRAINING')
             if deployment_id is not None:
@@ -191,6 +196,8 @@ class RuntimeStore:
                 await validate_parent(c,record,await self.db.now(c))
                 if admission_guard is not None:await admission_guard(c)
             await self._event(c, record, 'run.accepted', {}, now)
+            if service_call:
+                service_call.receipt = record['id'], hashed  # Provisional until commit; withdrawal checks the actual row.
             return await self._run(c, record['id'])
 
     async def register_worker(self, worker_id, instance, host, pid, slots=1):
