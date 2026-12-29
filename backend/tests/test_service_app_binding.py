@@ -25,8 +25,16 @@ class ServiceBindingTests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         await fixtures.PrincipalTests.asyncSetUp(self)
+        await ServiceBindingTests.install_services(self, "one")
+        self.row = self.directory["principals"]["a"]
+        self.task_profiles = self.row["profiles"]
+        self.row["profiles"] = {}
+        self.save()
+        self.grants = {"front": {"actions": [], "permissions": [self.permission]}}
+
+    async def install_services(self, scope):
         self.enterContext(patch.object(settings, "runtime_policy_file", str(self.policy.path)))
-        self.enterContext(patch.object(settings, "runtime_scope", "one"))
+        self.enterContext(patch.object(settings, "runtime_scope", scope))
         engine = create_async_engine("sqlite+aiosqlite://")
         self.addAsyncCleanup(engine.dispose)
         async with engine.begin() as conn:
@@ -49,11 +57,6 @@ class ServiceBindingTests(unittest.IsolatedAsyncioTestCase):
                 },
             }
         self.policy.path.write_text(json.dumps(self.config))
-        self.row = self.directory["principals"]["a"]
-        self.task_profiles = self.row["profiles"]
-        self.row["profiles"] = {}
-        self.save()
-        self.grants = {"front": {"actions": [], "permissions": [self.permission]}}
 
     async def change(self, **changes):
         revision = projection(self.identities, "a", "one")["revision"]
