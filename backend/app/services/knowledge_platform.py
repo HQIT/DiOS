@@ -137,6 +137,9 @@ class PlatformProvider(ObjectKnowledgeProvider):
                                                 proof['generation_id'], item['id'])
 
     async def pinned(self, ref):
+        if ref['source_id'].startswith('library:'):
+            from .published_library import published
+            return await published(self, ref)
         target = await IndexJobs(self).resolve(ref['object_ref'], for_search=True)
         require(all(target[k] == ref[k] for k in ('source_id', 'source_revision')))
         async with self.db.transaction(self.scope) as c:
@@ -148,6 +151,14 @@ class PlatformProvider(ObjectKnowledgeProvider):
         targets = [await self.pinned(ref) for ref in args['sources']]
         items, total = [], 0
         for target, ref in zip(targets, args['sources']):
+            if ref['source_id'].startswith('library:'):
+                from .published_library import published
+                item = await published(self, ref, args)
+                total += len(item['passages'])
+                require(total <= MAX_PASSAGES, 'TOOL_RESULT_TOO_LARGE')
+                if item['passages']:
+                    items.append(item)
+                continue
             source = await self.source(ref['source_id'])
             value = await self.reader.get(ref['object_ref'])
             checksum = value['descriptor']['digest']
