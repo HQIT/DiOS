@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.models.tables import Agent, ChatSession, ChatMessage
 from app.services.agent_runtime import ensure_running
+from app.services import service_runtime_config
 from app.services.http_internal import internal_client
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -180,28 +181,14 @@ async def _chat_completions(request: Request, db: AsyncSession, *, call_id):
     db.add(ChatMessage(session_id=session_id, role="user", content=user_content))
     await db.commit()
 
-    # 获取模型名
-    model_name = agent.model or ""
-    from app.models.tables import LLMModel
-    if agent.model:
-        llm = await db.get(LLMModel, agent.model)
-        if llm is None:
-            llm_result = await db.execute(select(LLMModel).where(LLMModel.name == agent.model))
-            llm = llm_result.scalar_one_or_none()
-        if llm is None:
-            llm_result = await db.execute(select(LLMModel).where(LLMModel.model == agent.model))
-            llm = llm_result.scalar_one_or_none()
-        if llm:
-            model_name = llm.model
-
-    # 确保 Agent 容器运行中
     try:
-        diagent_url = await ensure_running(agent_id, db, call_id=call_id)
+        config = await service_runtime_config.capture(db, agent)
+        diagent_url = await ensure_running(agent_id, db, call_id=call_id, config=config)
     except Exception as e:
         raise HTTPException(503, f"Failed to start agent service: {e}")
 
     payload = {
-        "model": model_name,
+        "model": config.model,
         "messages": messages,
         "stream": body.get("stream", True),
     }

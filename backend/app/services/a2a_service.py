@@ -229,23 +229,17 @@ async def _run_service_call(task_id: str, agent_id: str) -> None:
             if not task:
                 return
             call_id = await owner.begin(db, agent_id, task_id=task_id)
-            url = await ensure_running(agent_id, db, call_id=call_id)
+            from app.services import service_runtime_config
 
             agent = await db.get(Agent, agent_id)
-            model_name = ""
-            if agent and agent.model:
-                m = await db.execute(select(LLMModel).where(LLMModel.name == agent.model))
-                mobj = m.scalar_one_or_none()
-                if mobj:
-                    model_name = mobj.model
-
+            config = await service_runtime_config.capture(db, agent)
+            url = await ensure_running(agent_id, db, call_id=call_id, config=config)
             text = _extract_text_from_message(task.message)
             openai_req: dict[str, Any] = {
+                "model": config.model,
                 "messages": [{"role": "user", "content": text}],
                 "stream": False,
             }
-            if model_name:
-                openai_req["model"] = model_name
 
             from app.services.http_internal import internal_client
 
