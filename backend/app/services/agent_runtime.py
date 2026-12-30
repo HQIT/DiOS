@@ -106,6 +106,8 @@ async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
         else:
             if current.state not in {"absent", "exited", "dead"}:
                 raise RuntimeErrorCode("RUNTIME_START_UNCONFIRMED")
+            if agent.service_image and agent.service_image not in settings.service_images:
+                raise RuntimeErrorCode("SERVICE_IMAGE_NOT_CONFIGURED")
             if current.state != "absent":
                 await managed_runtime.retain_logs(runtime_handle, Path(agent.workspace_path), current.process_instance)
                 await adapter.remove(runtime_handle)
@@ -117,7 +119,10 @@ async def _ensure_running(agent_id: str, db: AsyncSession) -> str:
             else:
                 runtime.status = "starting"
             await db.commit()
-            current = await adapter.start(runtime_handle, managed_runtime.launch_spec("service", Path(agent.workspace_path), env))
+            spec = managed_runtime.launch_spec(
+                "service", Path(agent.workspace_path), env, agent=agent
+            )
+            current = await adapter.start(runtime_handle, spec)
             url = await adapter.endpoint(runtime_handle, 8000)
         if runtime is None:
             runtime = AgentRuntime(agent_id=agent_id, container_id=runtime_handle, url=url, status="starting")

@@ -101,6 +101,8 @@ class SuspendableRuntimeAdapter(RuntimeAdapter, Protocol):
 
 
 class ServiceEndpointRuntimeAdapter(RuntimeAdapter, Protocol):
+    async def has_image(self, image: str) -> bool: ...
+
     async def endpoint(self, handle: str, port: int) -> str:
         """Return a reachable service URL for this adapter's deployment topology."""
         ...

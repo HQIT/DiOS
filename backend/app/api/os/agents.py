@@ -9,6 +9,8 @@ from app.db.database import get_db
 from app.config import settings
 from app.models.tables import Agent
 from app.models.schemas import AgentCreate, AgentUpdate, AgentOut
+from app.runtime.database import RuntimeErrorCode
+from app.services import managed_runtime
 from app.services.admin_guard import normalize_capabilities
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -36,6 +38,7 @@ def _agent_to_out(agent: Agent, *, reveal: bool = False) -> dict:
         "id": agent.id,
         "name": agent.name,
         "mode": agent.mode,
+        "service_image": agent.service_image,
         "group": agent.group,
         "role": agent.role,
         "description": agent.description,
@@ -66,8 +69,32 @@ async def list_agents(
     return [_agent_to_out(a) for a in result.scalars().all()]
 
 
+async def _available(image: str) -> bool:
+    try:
+        return await managed_runtime.managed_adapter().has_image(image)
+    except RuntimeErrorCode as exc:
+        raise HTTPException(503, exc.code) from exc
+
+
+@router.get("/service-images")
+async def service_images() -> list[str]:
+    return [
+        image for image in dict.fromkeys(settings.service_images)
+        if image and await _available(image)
+    ]
+
+
 @router.post("", response_model=AgentOut, status_code=201)
 async def create_agent(body: AgentCreate, db: AsyncSession = Depends(get_db)):
+    if body.service_image is not None:
+        if (
+            body.mode != "service"
+            or not body.service_image
+            or body.service_image not in settings.service_images
+        ):
+            raise HTTPException(422, "Invalid Service image")
+        if not await _available(body.service_image):
+            raise HTTPException(409, "RUNTIME_IMAGE_MISSING")
     agent_id = uuid.uuid4().hex[:12]
     workspace = body.workspace_path.strip()
     if not workspace:
@@ -83,6 +110,7 @@ async def create_agent(body: AgentCreate, db: AsyncSession = Depends(get_db)):
         id=agent_id,
         name=body.name,
         mode=body.mode,
+        service_image=body.service_image,
         group=body.group,
         role=body.role,
         description=body.description,
@@ -135,6 +163,8 @@ async def update_agent(agent_id: str, body: AgentUpdate, db: AsyncSession = Depe
         except ValueError as e:
             raise HTTPException(422, str(e))
 
+    if updates.get("mode") == "task":
+        agent.service_image = None
     for field, value in updates.items():
         setattr(agent, field, value)
     await db.commit()

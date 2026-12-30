@@ -89,6 +89,16 @@ class ManagedRuntimeTests(unittest.IsolatedAsyncioTestCase):
             await db.commit()
         return task
 
+    def test_service_tag_is_optional_and_does_not_change_task_image(self):
+        for kind, chosen, expected in [
+            ("service", None, settings.diagent_service_image),
+            ("service", "local:dev", "local:dev"),
+            ("task", "local:dev", settings.diagent_image),
+        ]:
+            agent = Agent(id="agent", service_image=chosen)
+            spec = managed_runtime.launch_spec(kind, self.root / agent.id, {}, agent=agent)
+            self.assertEqual(spec.image, expected)
+
     async def test_existing_launch_digests_are_unchanged(self):
         spec = LaunchSpec("fixture", ("python", "main.py"))
         legacy = asdict(spec)

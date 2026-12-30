@@ -112,7 +112,9 @@ OS 层核心服务，为每个 `mode=service` 的 Agent 按需启动独立的 Di
 
 **数据表 `agent_runtimes`：** `agent_id` (PK) / `container_id` / `url` / `status` / `started_at`
 
-**配置：** `DIOS_DIAGENT_SERVICE_IMAGE` 指定服务模式镜像（默认 `dios-diagent:latest`）
+新建 Service 可选本机镜像，未选或已有实例沿用 `DIOS_DIAGENT_SERVICE_IMAGE`（默认 `dios-diagent-service:latest`）。
+部署时可设置 `DIOS_SERVICE_IMAGES='["team/assistant:dev","team/assistant:stable"]'`，只列出 Docker 本机已有且兼容现有 Service 接口的候选。未配置时保持原流程。
+显式选择只保存镜像名称和标签。更新同名镜像后，运行中的容器继续复用，下次创建容器使用新版本。所选镜像缺失或已移出配置时启动报错。Task 仍使用独立配置。
 
 **Docker Compose：** 固定的 `diagent` 服务已移除，改为 `diagent-build` profile 仅构建镜像，Runtime Manager 动态管理容器。
 

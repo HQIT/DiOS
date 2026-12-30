@@ -4,6 +4,7 @@ import hashlib
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from filelock import AsyncFileLock, FileLock, Timeout
 
@@ -12,6 +13,9 @@ from app.runtime.adapter import LaunchSpec, Mount
 from app.runtime.artifacts import LocalArtifacts
 from app.runtime.database import RuntimeErrorCode
 from app.runtime.providers import managed_adapter
+
+if TYPE_CHECKING:
+    from app.models.tables import Agent
 
 
 def handle(kind: str, identity: str) -> str:
@@ -71,12 +75,14 @@ def host_workspace(path: Path) -> str:
     return str(path)
 
 
-def launch_spec(kind: str, workspace: Path, environment: dict[str, str]) -> LaunchSpec:
+def launch_spec(
+    kind: str, workspace: Path, environment: dict[str, str], *, agent: "Agent | None" = None
+) -> LaunchSpec:
     cli = settings.host_shared_cli_root or str(settings.shared_cli_root.resolve())
     return LaunchSpec(
         image=settings.diagent_image
         if kind == "task"
-        else settings.diagent_service_image,
+        else (agent.service_image if agent else None) or settings.diagent_service_image,
         command=None,  # Resolve the selected image's native command, pinned by image ID.
         kind=kind,
         environment={"HOME": "/tmp", **environment},

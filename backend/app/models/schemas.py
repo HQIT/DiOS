@@ -47,6 +47,7 @@ class LLMModelOut(BaseModel):
 class AgentCreate(BaseModel):
     name: str
     mode: str = "service"  # service | task
+    service_image: str | None = None
     group: str = ""
     role: str = "agent"
     description: str = ""
@@ -77,6 +78,7 @@ class AgentUpdate(BaseModel):
 
 
 class AgentOut(BaseModel):
+    service_image: str | None = None
     id: str
     name: str
     mode: str
