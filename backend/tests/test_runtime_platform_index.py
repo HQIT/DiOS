@@ -237,6 +237,21 @@ class IndexedScopeTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeErrorCode, 'KNOWLEDGE_VIEW_CHANGED'):
             await knowledge_tool.authorize_delivery(self.gate, self.item())
 
+    async def test_library_pin_denies_unconfigured_or_other_principal(self):
+        import os
+        import tempfile
+        from app.services.published_library import published
+        provider = SimpleNamespace(scope="scope", console=SimpleNamespace(
+            principal=dict(id="other", issuer="issuer")), reader=AsyncMock())
+        with tempfile.NamedTemporaryFile(mode="w") as f:
+            json.dump(dict(scope="scope", principal="employee", issuer="issuer"), f)
+            f.flush()
+            for path in ("", f.name):
+                with patch.dict(os.environ, DIOS_LIBRARY_READER=path):
+                    with self.assertRaises(RuntimeErrorCode):
+                        await published(provider, self.scope[0])
+            provider.reader.get.assert_not_awaited()
+
     async def test_explicit_subset(self):
         self.args.update(sources=self.scope[-1:], source_limit=1)
         self.assertEqual([x['source_id'] for x in (await self.search())['items']], ['s8'])

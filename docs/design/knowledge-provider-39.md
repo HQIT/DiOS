@@ -237,3 +237,9 @@ FTS5 索引在对象授权和完整性校验之后建立，只包含当前主体
 [LangChain Indexing API](https://reference.langchain.com/python/langchain-core/indexing/api/index)以来源 ID 和记录管理器跟踪更新、删除与清理；其全量清理要求输入完整数据集。DiOS 使用显式来源替换/删除，不将查询未返回某来源解释为删除。
 
 [Qdrant 一致性说明](https://qdrant.tech/documentation/scaling/consistency-guarantees/)区分写入完成等待、写入顺序和读取一致性。DiOS 的 `applied` 要求适配器给出实际生效证据，不能仅凭入队或 WAL 接收成功确认删除。Qdrant 是后续候选适配，不是当前底座的强制依赖。
+
+### 外部发布代次
+
+knowledge-platform-v1 的 Worker 可用 DIOS_LIBRARY_READER 指向仅本用户可读的 JSON，配置 endpoint、token、scope、issuer、principal。仅为指定执行主体配置受限 check/search 凭据。外部服务使用 HTTPS，本机联验允许回环 HTTP。
+
+search_scoped 沿用 E2AG、不可扩大的 Run 输入和返回前复核。library: 前缀标识已发布的外部资料。读取前核对主体、文件访问权、版本、代次及正文摘要，按原文位置核对返回片段。服务失联、撤权、代次发生变化或校验失败时拒绝交付，不回落至本地索引。普通本地来源继续使用原有索引流程。
